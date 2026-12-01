@@ -3782,7 +3782,10 @@
           "startTime": "20:00",
           "endTime": "00:00",
           "created": "2026-11-13",
-          "lastVerified": "2026-11-17"
+          "lastVerified": "2026-11-17",
+          "activePeriod": {
+            "end": "2026-11-25"
+          }
         },
         {
           "frequency": "every",
@@ -3790,7 +3793,10 @@
           "startTime": "21:00",
           "endTime": "00:00",
           "created": "2026-11-13",
-          "lastVerified": "2026-11-14"
+          "lastVerified": "2026-11-14",
+          "activePeriod": {
+            "end": "2026-11-25"
+          }
         }
       ],
       "coordinates": {
