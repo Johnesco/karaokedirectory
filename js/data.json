@@ -2255,6 +2255,10 @@
             {
               "date": "2026-11-26",
               "reason": "Holiday"
+            },
+            {
+              "date": "2026-12-24",
+              "reason": "Holiday"
             }
           ]
         }
