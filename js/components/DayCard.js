@@ -24,7 +24,7 @@ export class DayCard extends Component {
     /**
      * @param {HTMLElement|string} container
      * @param {Object} props
-     * @param {Date} props.date - Date for this day
+     * @param {Date} props.date - The card date: the night this card represents
      * @param {Set<string>} [props.venueIds] - Render only these venue ids.
      *   Extended sections pass the deduplicated set they counted, so the card
      *   shows exactly what its header claims. Omit for the primary week, which
@@ -120,23 +120,23 @@ export class DayCard extends Component {
      * ends is visible; specials and the remainder carry no heading and sit on
      * the card's own background. Empty sections are never rendered.
      */
-    renderEvents(events, date) {
-        const groups = groupShows(events, { date });
+    renderEvents(events, cardDate) {
+        const groups = groupShows(events, { cardDate });
         return groups.map(({ key, label, events: shows }) => `
             <section class="day-card__section day-card__section--${key}${label ? ' day-card__section--boxed' : ''}"
                      data-section="${key}"${label ? ` aria-label="${label}"` : ''}>
                 ${label ? `<h3 class="day-card__section-title">${label}</h3>` : ''}
-                ${this.renderList(shows, date)}
+                ${this.renderList(shows, cardDate)}
             </section>
         `).join('');
     }
 
-    renderList(events, date) {
+    renderList(events, cardDate) {
         return `
             <ul class="day-card__venues">
                 ${events.map(({ venue, schedule }) => `
                     <li class="day-card__venue-item">
-                        ${renderVenueCard(venue, { mode: 'compact', date, schedule, showSchedule: true })}
+                        ${renderVenueCard(venue, { mode: 'compact', date: cardDate, schedule, showSchedule: true })}
                     </li>
                 `).join('')}
             </ul>

@@ -19,10 +19,12 @@
  * the input order is kept, and `getVenueEventsForDate()` already sorts A–Z:
  * position within a section is never a rank.
  *
- * Both 30-day windows count back from TODAY, not from the card's date (owner
+ * Two dates (#380): the CARD DATE is the night a card represents; the CURRENT
+ * DATE is the day someone is viewing. The 30-day windows (New, Updated,
+ * Verified) count back from the current date, not the card date (owner
  * decision), so every card — the week and the extended sections alike — shows
- * the same split. The Featured window is different in kind: it is a placement
- * on particular nights, so it is tested against the card's own date.
+ * the same split. Featured and Closed are facts about particular nights, so
+ * they are tested against the card date. Ended uses both (see isEndedOn).
  *
  * Pure: every helper takes its reference dates as arguments, so the rules are
  * unit-tested without a DOM (test/sections.test.mjs).
@@ -68,14 +70,14 @@ export function newSince(record) {
 }
 
 /**
- * Inside a rolling window counted back from `asOf`. A date still ahead counts:
+ * Inside a rolling window counted back from `currentDate`. A date still ahead counts:
  * a first night or a confirmed night that hasn't arrived is the newest kind.
  * @param {string|null} iso
- * @param {Date} asOf
+ * @param {Date} currentDate
  * @returns {boolean}
  */
-function withinWindow(iso, asOf) {
-    return !!iso && daysSince(iso, asOf) < SECTION_WINDOW_DAYS;
+function withinWindow(iso, currentDate) {
+    return !!iso && daysSince(iso, currentDate) < SECTION_WINDOW_DAYS;
 }
 
 /**
@@ -83,11 +85,11 @@ function withinWindow(iso, asOf) {
  * qualifies on its own, and only that show's rows do.
  * @param {Object} venue
  * @param {Object} entry
- * @param {Date} [asOf]
+ * @param {Date} [currentDate]
  * @returns {boolean}
  */
-export function isNewShow(venue, entry, asOf = startOfToday()) {
-    return withinWindow(newSince(entry), asOf) || withinWindow(newSince(venue), asOf);
+export function isNewShow(venue, entry, currentDate = startOfToday()) {
+    return withinWindow(newSince(entry), currentDate) || withinWindow(newSince(venue), currentDate);
 }
 
 /**
@@ -95,22 +97,22 @@ export function isNewShow(venue, entry, asOf = startOfToday()) {
  * detail change to a show that isn't new, a Split or a correction (owner
  * decision, 2026-10-15). `changed` (#329) records when.
  * @param {Object} entry
- * @param {Date} [asOf]
+ * @param {Date} [currentDate]
  * @returns {boolean}
  */
-export function isUpdatedShow(entry, asOf = startOfToday()) {
-    return withinWindow(entry?.changed, asOf);
+export function isUpdatedShow(entry, currentDate = startOfToday()) {
+    return withinWindow(entry?.changed, currentDate);
 }
 
 /**
  * Verified: the night the latest evidence confirms (ADR-015) is inside the
  * window. An announcement for a night still ahead always counts.
  * @param {Object} entry
- * @param {Date} [asOf]
+ * @param {Date} [currentDate]
  * @returns {boolean}
  */
-export function isVerifiedShow(entry, asOf = startOfToday()) {
-    return withinWindow(entry?.lastVerified, asOf);
+export function isVerifiedShow(entry, currentDate = startOfToday()) {
+    return withinWindow(entry?.lastVerified, currentDate);
 }
 
 /**
@@ -120,14 +122,14 @@ export function isVerifiedShow(entry, asOf = startOfToday()) {
  * @param {Object} venue - Unused today; kept so every predicate has the
  *   same (venue, entry, …) shape
  * @param {Object} entry
- * @param {Date} date - The card's own date
+ * @param {Date} cardDate - The night the card represents
  * @returns {boolean}
  */
-export function isFeaturedShow(venue, entry, date) {
+export function isFeaturedShow(venue, entry, cardDate) {
     const f = entry?.featured;
     if (f === true) return true;
     if (!f || typeof f !== 'object') return false;
-    const day = new Date(date);
+    const day = new Date(cardDate);
     day.setHours(0, 0, 0, 0);
     if (f.start && day < parseLocalDate(f.start)) return false;
     if (f.end && day > parseLocalDate(f.end)) return false;
@@ -139,25 +141,29 @@ export function isFeaturedShow(venue, entry, date) {
  * @param {Object} venue
  * @param {Object} entry
  * @param {Object} options
- * @param {Date} options.date - The card's date (for Featured)
- * @param {Date} [options.asOf] - Today (for New and Verified)
+ * @param {Date} [options.cardDate] - The night the card represents (Ended,
+ *   Closed, Featured). Absent on a surface with no card date.
+ * @param {Date} [options.currentDate] - The current date (Ended, New, Updated,
+ *   Verified)
  * @returns {'special'|'new'|'updated'|'featured'|'verified'|'rest'|'closed'|'ended'}
  */
-export function sectionOf(venue, entry, { date, asOf = startOfToday() }) {
+export function sectionOf(venue, entry, { cardDate, currentDate = startOfToday() }) {
     // Ended first (#373): a show that no longer runs is not New, Verified or
     // anything else, whatever its dates say. Decided for this card's night
     // (#378), so a future last night reads normally until it arrives.
-    const ended = date ? isEndedOn(entry, venue?.schedule, date, asOf) : hasEnded(entry, venue?.schedule, asOf);
+    const ended = cardDate
+        ? isEndedOn(entry, venue?.schedule, cardDate, currentDate)
+        : hasEnded(entry, venue?.schedule, currentDate);
     if (ended) return 'ended';
     // Closed (#465): a night off on this card's date. Not happening tonight,
     // so it sinks below everything that is, whatever else it qualifies for —
     // only on that night. Ended still wins: a show that is over reads "Ended".
-    if (date && getScheduleExclusion(entry, date)) return 'closed';
+    if (cardDate && getScheduleExclusion(entry, cardDate)) return 'closed';
     if (entry?.frequency === 'once') return 'special';
-    if (isNewShow(venue, entry, asOf)) return 'new';
-    if (isUpdatedShow(entry, asOf)) return 'updated';
-    if (isFeaturedShow(venue, entry, date)) return 'featured';
-    if (isVerifiedShow(entry, asOf)) return 'verified';
+    if (isNewShow(venue, entry, currentDate)) return 'new';
+    if (isUpdatedShow(entry, currentDate)) return 'updated';
+    if (isFeaturedShow(venue, entry, cardDate)) return 'featured';
+    if (isVerifiedShow(entry, currentDate)) return 'verified';
     return 'rest';
 }
 
@@ -174,21 +180,21 @@ export function sectionOf(venue, entry, { date, asOf = startOfToday() }) {
  * @param {Object} options - As for sectionOf
  * @returns {{key: string, text: string}}
  */
-export function sectionReason(venue, entry, { date, asOf = startOfToday() }) {
-    const key = sectionOf(venue, entry, { date, asOf });
-    const md = (iso) => formatDateMonthDay(iso, { now: asOf });
+export function sectionReason(venue, entry, { cardDate, currentDate = startOfToday() }) {
+    const key = sectionOf(venue, entry, { cardDate, currentDate });
+    const md = (iso) => formatDateMonthDay(iso, { now: currentDate });
 
     if (key === 'special') return { key, text: 'Special: one-time event' };
 
     if (key === 'ended') return { key, text: `Ended: last night ${md(entry.activePeriod.end)}` };
 
     if (key === 'closed') {
-        const { reason } = getScheduleExclusion(entry, date);
+        const { reason } = getScheduleExclusion(entry, cardDate);
         return { key, text: reason ? `Closed: ${reason} (night off)` : 'Closed: night off' };
     }
 
     if (key === 'new') {
-        const fromShow = withinWindow(newSince(entry), asOf);
+        const fromShow = withinWindow(newSince(entry), currentDate);
         const record = fromShow ? entry : venue;
         const since = newSince(record);
         // created wins when it is the later date; otherwise the first night decided.

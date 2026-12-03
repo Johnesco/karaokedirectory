@@ -141,7 +141,7 @@ export function getDebugHtml(venue, date, entry) {
 
     // Why this show is in its day-card section (#325). Only on a dated card
     // with a show, which is every calendar card; never outside debug mode.
-    const reason = date && entry ? sectionReason(venue, entry, { date }) : null;
+    const reason = date && entry ? sectionReason(venue, entry, { cardDate: date }) : null;
     const sectionLine = reason
         ? `<span class="venue-card__debug-section" data-section-reason="${reason.key}">${escapeHtml(reason.text)}</span>`
         : '';
