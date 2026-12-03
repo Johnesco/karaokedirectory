@@ -266,7 +266,7 @@
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
-      "description": "A show's lifespan (ADR-016): the known first and last night of this schedule entry, each written only when the real-world date is known and never backfilled. Either bound may appear alone; a missing bound is open. A change (a show moving nights, changing host or time on a date) ends the old entry and opens a new one; a correction edits in place with no dates. validate-data.js checks start <= end and warns once 'end' is more than 30 days past.",
+      "description": "A show's lifespan (ADR-016): its known first night (start) and the day it ended as of (end: any day, often the day the ending was learned, not necessarily a show night; the final show is derived from it, #380), each written only when the real-world date is known and never backfilled. Either bound may appear alone; a missing bound is open. A change (a show moving nights, changing host or time on a date) ends the old entry and opens a new one; a correction edits in place with no dates. validate-data.js checks start <= end and warns once the final show is more than 30 days past.",
       "properties": {
         "start": {
           "type": "string",

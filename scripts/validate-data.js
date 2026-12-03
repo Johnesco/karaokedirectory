@@ -329,6 +329,11 @@ function isoOf(d) {
 }
 const TODAY_ISO = isoOf(TODAY);
 
+// For entryRunsOn (below). Declared up here because the ended-show check calls
+// it (through lastNightRunIso) before the confirmed-dates section is reached.
+const ENTRY_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth'];
+
 // A show's lifespan (ADR-016). A mirror of `isActiveOn` in js/utils/date.js,
 // for the same reason `entryRunsOn` below mirrors `scheduleMatchesDate`.
 function inLifespan(thing, iso) {
@@ -391,6 +396,8 @@ for (const venue of data.listings) {
 //
 // Warned, not failed: deleting rows is curation, and only the curator knows
 // whether a past date is finished or about to be rescheduled (#135).
+// Mirrors PRUNE_AFTER_DAYS in js/utils/date.js (this script is CommonJS and
+// cannot import it); test/validate-data.test.mjs keeps the two equal.
 const STALE_ONCE_DAYS = 30;
 const staleCutoff = new Date(TODAY);
 staleCutoff.setDate(staleCutoff.getDate() - STALE_ONCE_DAYS);
@@ -407,10 +414,12 @@ for (const venue of data.listings) {
     }
 }
 
-// ---- Ended shows (ADR-016) ----
-// The recurring twin of the check above, with the same 30-day grace: a show
-// whose lifespan ended more than STALE_ONCE_DAYS ago can no longer match a
-// date anyone is likely to look at. We keep no history of shows — git holds
+// ---- Ended shows (ADR-016, #380) ----
+// The recurring twin of the check above, with the same 30-day grace, counted
+// from the show's FINAL SHOW — the last night it ran before its `end` — not
+// from the end itself (#380): `end` is "ended as of", any day, often the day
+// the owner found out. A show past its final show by more than
+// STALE_ONCE_DAYS can no longer match a date anyone is likely to look at. We keep no history of shows — git holds
 // what was published — so it is due for removal: the curator's "To prune" tab
 // lists it, and removes it when asked (never automatically). Warned, not
 // failed, for the reason above, and because a date-driven failure would turn
@@ -420,8 +429,8 @@ for (const venue of data.listings) {
 // running that night, so the exclusion can never apply.
 const staleCutoffIso = isoOf(staleCutoff);
 
-// A record added after its own last night (#322): the created date or the
-// lifespan is wrong. A warning, because either could be the stale one.
+// A record added after its own end (#322): the created date or the lifespan
+// is wrong. A warning, because either could be the stale one.
 function checkCreatedAfterEnd(thing, where) {
     const end = thing?.activePeriod?.end;
     if (thing?.created && end && thing.created > end) {
@@ -451,9 +460,12 @@ for (const venue of data.listings) {
             warnings.push(`${venue.name} (${venue.id}) ${label} featured placement ended ${featuredEnd} — remove it`);
         }
         const end = entry.activePeriod?.end;
-        if (end && end < staleCutoffIso) {
+        const finalIso = end ? lastNightRunIso(entry) : null;
+        if (finalIso && finalIso < staleCutoffIso) {
             warnings.push(
-                `${venue.name} (${venue.id}) ${label} ended ${end}, more than ${STALE_ONCE_DAYS} days ago — ` +
+                `${venue.name} (${venue.id}) ${label} ended as of ${end}` +
+                (finalIso !== end ? ` (final show ${finalIso})` : '') +
+                `, more than ${STALE_ONCE_DAYS} days after its final show — ` +
                 'remove it (ADR-016: no history is kept; git has what was published)'
             );
         }
@@ -510,8 +522,21 @@ for (const venue of data.listings) {
 // and resolveHostFor mirrors in build-pages.js). The rules it copies (weekday,
 // ordinal-of-month, "last", exclusions) have not changed in the project's
 // history; test/date.test.mjs pins the real one against the same cases.
-const ENTRY_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth'];
+// The last night a recurring show ran on or before its `end` (#380): a mirror
+// of pruneDueFrom in js/utils/date.js — its cadence, inside its lifespan,
+// skipping nights off; the end itself when no night falls in the year before.
+function lastNightRunIso(entry) {
+    const end = entry?.activePeriod?.end;
+    if (!end) return null;
+    const d = new Date(end + 'T00:00:00');
+    for (let i = 0; i <= 366; i += 1) {
+        const iso = isoOf(d);
+        if (entryRunsOn(entry, d, iso)) return iso;
+        d.setDate(d.getDate() - 1);
+    }
+    return end;
+}
+
 function entryRunsOn(entry, date, iso) {
     if (!inLifespan(entry, iso)) return false;   // ADR-016, as scheduleMatchesDate
     if (entry.exclusions?.some(ex => ex?.date === iso)) return false;

@@ -169,10 +169,14 @@ describe('ended shows sort last (#373)', () => {
         assert.deepEqual(groups.map(g => g.key), ['rest', 'ended']);
         assert.equal(groups[1].label, null);
     });
-    it('debug mode names the last night', () => {
-        assert.match(sectionReason(venue({ schedule: [ended] }), ended, { cardDate: NOV5, currentDate: NOV5 }).text, /^Ended: last night Oct 29/);
+    it('debug mode names the final show (#380)', () => {
+        assert.match(sectionReason(venue({ schedule: [ended] }), ended, { cardDate: NOV5, currentDate: NOV5 }).text, /^Ended: final show Oct 29/);
     });
-    it('a last night still ahead (#378): its own nights are not ended, the nights after it are', () => {
+    it('the final show, not the end, when the end is not a show night', () => {
+        const offNight = show({ day: 'Thursday', activePeriod: { end: '2026-11-02' } }); // a Monday
+        assert.match(sectionReason(venue({ schedule: [offNight] }), offNight, { cardDate: NOV5, currentDate: NOV5 }).text, /^Ended: final show Oct 29/);
+    });
+    it('a final show still ahead (#378, #380): its own nights are not ended, the nights after it are', () => {
         const ending = show({ day: 'Thursday', activePeriod: { end: '2026-11-12' } });
         const v = venue({ schedule: [ending] });
         assert.equal(sectionOf(v, ending, { cardDate: NOV5, currentDate: NOV5 }), 'rest');

@@ -12,7 +12,7 @@ import { getVenuesWithCoordinates } from '../services/venues.js';
 import { escapeHtml } from '../utils/string.js';
 import { buildDirectionsUrl, shareVenue } from '../utils/url.js';
 import { renderTags } from '../utils/tags.js';
-import { renderScheduleCompact, renderVenueDetailSections } from '../utils/render.js';
+import { renderScheduleCompact, renderVenueDetailSections, renderUpcomingClosures } from '../utils/render.js';
 import { getVenueExclusionForDate, isPastOnceEvent, getWeekRange, startOfToday } from '../utils/date.js';
 
 /**
@@ -535,6 +535,7 @@ export class MapView extends Component {
             </div>
             ${exclusionBanner}
             <div class="map-venue-card__schedule">${scheduleHtml}</div>
+            ${renderUpcomingClosures(venue)}
             <div class="map-venue-card__actions">
                 <a href="${directionsUrl}" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--small">
                     <i class="fa-solid fa-diamond-turn-right"></i> Directions

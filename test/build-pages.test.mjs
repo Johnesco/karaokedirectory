@@ -13,6 +13,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const build = require('../scripts/build-pages.js');
 const data = require('../js/data.json');
+await build.ready;   // the app's date rules, loaded asynchronously (#380 §5)
+const { listedEntries } = await import('../js/utils/date.js');
 
 const { entitiesOf, showsOf, urlFor, titleFor, describe: describeEntity, jsonLd, jsonLdScript, esc, clip, renderPage, renderSitemap } = build;
 const { graphFor, eventNodes, scheduleNode, durationOf, isoDateTime, tzOffset, todayInTz } = build;
@@ -43,7 +45,7 @@ describe('showsOf', () => {
     assert.equal(sat.companyId, 'show-level');
   });
 
-  it('keeps only shows running on the build date (ADR-016)', () => {
+  it('keeps the shows a date-less view lists on the build date (ADR-016, #380 §5)', () => {
     const fixture = {
       listings: [{
         id: 'v', name: 'V',
@@ -55,8 +57,23 @@ describe('showsOf', () => {
       }],
     };
     const days = (today) => showsOf(fixture, { today }).map((s) => s.entry.day || s.entry.date);
-    assert.deepEqual(days('2026-10-14'), ['Tuesday', '2026-11-01'], 'the last night is still a running night');
+    assert.deepEqual(days('2026-10-14'), ['Tuesday', '2026-11-01'], 'the end date is still a running night');
     assert.deepEqual(days('2026-10-15'), ['Thursday', '2026-11-01'], 'the switch lands at the first build on its date');
+  });
+
+  it('labels a known ending, lists a recent one as Ended, and gives it no event (#380 §5)', () => {
+    const fixture = {
+      listings: [{
+        id: 'v', name: 'V',
+        schedule: [{ frequency: 'every', day: 'Tuesday', activePeriod: { end: '2026-11-05' } }],
+      }],
+    };
+    const at = (today) => showsOf(fixture, { today }).map((s) => [s.state, s.finalShow]);
+    assert.deepEqual(at('2026-11-02'), [['ending', '2026-11-03']]);
+    assert.deepEqual(at('2026-11-04'), [['ended', '2026-11-03']]);
+    assert.deepEqual(at('2026-11-18'), [], 'gone once the listing window has passed');
+    const [ended] = showsOf(fixture, { today: '2026-11-04' });
+    assert.deepEqual(eventNodes([ended], fixture), []);
   });
 });
 
@@ -367,9 +384,10 @@ describe('graphFor — over the real dataset', () => {
       if (v.active === false) continue;
       for (const s of v.schedule || []) {
         if (s.frequency === 'once' && (!s.date || s.date < today)) continue;
-        // A show outside its own lifespan today gets no page row and no event (ADR-016).
-        const p = s.activePeriod;
-        if (p && ((p.start && today < p.start) || (p.end && today > p.end))) continue;
+        // Only a show a date-less view lists, and not one already ended (#380 §5).
+        const [y, m, d] = today.split('-').map(Number);
+        const listed = listedEntries(v.schedule, new Date(y, m - 1, d)).find((l) => l.entry === s);
+        if (!listed || listed.state === 'ended') continue;
         expected++;
       }
     }

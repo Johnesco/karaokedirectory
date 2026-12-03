@@ -244,15 +244,24 @@ export function scheduleMatchesDate(schedule, date) {
 
 /**
  * How long an ended show keeps appearing, bannered "Ended", on the nights it
- * would have run (#373). Counted from the day after its last night.
+ * would have run (#373). Counted from the day after its final show (#380).
  */
 export const ENDED_GRACE_DAYS = 14;
 
 /**
- * Whether a show has a last night that is an ending (#373): a recurring entry
- * with `activePeriod.end`, and no entry at the same venue starting the day
- * after. That second entry is the signature of a Split (ADR-016 §3) — a change
- * on a date, not an ending — so the old half of a Split is never labelled.
+ * Days past its final show (or a one-time event's date) before an entry is
+ * due for removal (ADR-016 §5, #380): the curator's "To prune" list and the
+ * validator's warning. The curator imports this module; the validator
+ * (CommonJS) mirrors the number as STALE_ONCE_DAYS, and a unit test keeps the
+ * two equal. The 14-day Ended grace fits inside it.
+ */
+export const PRUNE_AFTER_DAYS = 30;
+
+/**
+ * Whether a show's `end` is an ending (#373): a recurring entry with
+ * `activePeriod.end`, and no entry at the same venue starting the day after.
+ * That second entry is the signature of a Split (ADR-016 §3) — a change on a
+ * date, not an ending — so the old half of a Split is never labelled.
  * @param {Object} entry - Schedule entry
  * @param {Object[]} [schedule] - The venue's whole schedule
  * @returns {boolean}
@@ -269,8 +278,73 @@ function endsForGood(entry, schedule = []) {
 }
 
 /**
- * Whether a show's last night has arrived (#373, #378): it ends for good and
- * its `activePeriod.end` is today or earlier. From that day every card for it
+ * The last night a recurring entry ran before its `end` (#380): its cadence,
+ * inside its lifespan, skipping nights off. `end` is "ended as of" — any day,
+ * often the day the owner found out — so it is rarely itself a show night.
+ * Derived, never stored. Falls back to `end` when no night falls in the
+ * window (a show that ended before it ever ran).
+ * @param {Object} entry - Schedule entry with `activePeriod.end`
+ * @returns {string|null} YYYY-MM-DD, or null with no `end`
+ */
+function lastNightRun(entry) {
+    const end = entry?.activePeriod?.end;
+    if (!end) return null;
+    return lastOccurrenceOnOrBefore(entry, end) || end;
+}
+
+/**
+ * A show's final show (#380): the last night it ran before its `end`, for a
+ * show that ended for good. Null for one-time entries, shows with no `end`, and
+ * the old half of a Split, which is a change rather than an ending. Ended is
+ * counted from this, not from `end`: an ending found out late goes quiet on
+ * its own instead of looking recent.
+ * @param {Object} entry - Schedule entry
+ * @param {Object[]} [schedule] - The venue's whole schedule (for the Split check)
+ * @returns {string|null} YYYY-MM-DD
+ */
+export function finalShow(entry, schedule = []) {
+    if (!endsForGood(entry, schedule)) return null;
+    return lastNightRun(entry);
+}
+
+/**
+ * The first night a show would have run after its final show, on its pattern
+ * alone (#380). Always bannered "Ended", even past the 14-day grace, so a
+ * monthly show still gets one "Ended" card on its next night.
+ * @param {Object} entry - Schedule entry
+ * @param {string} finalIso - Its final show, YYYY-MM-DD
+ * @param {number} [horizonDays=366]
+ * @returns {string|null} YYYY-MM-DD
+ */
+export function firstMissedNight(entry, finalIso, horizonDays = 366) {
+    if (!entry || !finalIso) return null;
+    const cursor = parseLocalDate(finalIso);
+    for (let i = 0; i < horizonDays; i += 1) {
+        cursor.setDate(cursor.getDate() + 1);
+        if (patternMatchesDate(entry, cursor)) return toLocalISO(cursor);
+    }
+    return null;
+}
+
+/**
+ * The date an entry's prune timer counts from (ADR-016 §5, #380): a one-time
+ * event's date; a recurring show's last night run before its `end` (the final
+ * show, and for the old half of a Split the same rule, since it too stops
+ * running); null for a show with no `end`. Due for removal once this is more
+ * than PRUNE_AFTER_DAYS in the past. The curator's "To prune" list reads it.
+ * @param {Object} entry - Schedule entry
+ * @returns {string|null} YYYY-MM-DD
+ */
+export function pruneDueFrom(entry) {
+    if (!entry) return null;
+    if (entry.frequency === 'once') return entry.date || null;
+    return lastNightRun(entry);
+}
+
+/**
+ * Whether a show has ended for every card (#373, #380 rule 2): it ends for
+ * good and the current date is past its final show. A final show that is
+ * tonight still reads normally tonight. From the next day every card for it
  * is bannered "Ended", its past nights included.
  * @param {Object} entry - Schedule entry
  * @param {Object[]} [schedule] - The venue's whole schedule (for the Split check)
@@ -278,38 +352,42 @@ function endsForGood(entry, schedule = []) {
  * @returns {boolean}
  */
 export function hasEnded(entry, schedule = [], currentDate = startOfToday()) {
-    if (!endsForGood(entry, schedule)) return false;
+    const final = finalShow(entry, schedule);
+    if (!final) return false;
     const today = new Date(currentDate);
     today.setHours(0, 0, 0, 0);
-    return parseLocalDate(entry.activePeriod.end) <= today;
+    return parseLocalDate(final) < today;
 }
 
 /**
- * A night a show would have run, inside the grace after its last night
- * (#373). The calendar lists the show on these nights, bannered "Ended", so a
- * regular looking for it learns it ended rather than finding nothing.
- * Decided by the night alone, not by today (#378): a last night entered ahead
- * of time banners the nights after it at once.
- * `scheduleMatchesDate` stays false for them: the show does not run.
+ * A night a show would have run after its final show (#373, #380 rule 1): on
+ * its pattern, and either within ENDED_GRACE_DAYS of the final show or the
+ * first such night (see firstMissedNight). The calendar lists the show on
+ * these nights, bannered "Ended", so a regular looking for it learns it ended
+ * rather than finding nothing. Decided by the card date alone, not the current
+ * date (#378): an ending entered ahead of time banners the nights after it at
+ * once. `scheduleMatchesDate` stays false for them: the show does not run.
  * @param {Object} entry - Schedule entry
  * @param {Object[]} schedule - The venue's whole schedule
  * @param {Date} cardDate - The night the card represents
  * @returns {boolean}
  */
 export function isEndedNight(entry, schedule, cardDate) {
-    if (!endsForGood(entry, schedule)) return false;
+    const final = finalShow(entry, schedule);
+    if (!final) return false;
     const day = new Date(cardDate);
     day.setHours(0, 0, 0, 0);
-    const daysAfter = Math.round((day - parseLocalDate(entry.activePeriod.end)) / 86400000);
-    if (daysAfter < 1 || daysAfter > ENDED_GRACE_DAYS) return false;
-    return patternMatchesDate(entry, day);
+    const daysAfter = Math.round((day - parseLocalDate(final)) / 86400000);
+    if (daysAfter < 1 || !patternMatchesDate(entry, day)) return false;
+    return daysAfter <= ENDED_GRACE_DAYS || toLocalISO(day) === firstMissedNight(entry, final);
 }
 
 /**
- * Whether one card — a show on one night — reads "Ended" (#378). A night after
- * the last night always does (see isEndedNight); a night up to and including
- * the last night does once the last night has arrived (see hasEnded). So a
- * future ending reads normally on the show's own nights and "Ended" after them.
+ * Whether one card — a show on one night — reads "Ended" (#378, #380). A card
+ * dated after the final show does on the nights isEndedNight lists; a card
+ * dated on or before it does once the current date is past the final show
+ * (hasEnded). So a future ending reads normally on the show's own nights and
+ * "Ended" after them.
  * @param {Object} entry - Schedule entry
  * @param {Object[]} schedule - The venue's whole schedule
  * @param {Date} cardDate - The night the card represents
@@ -317,11 +395,71 @@ export function isEndedNight(entry, schedule, cardDate) {
  * @returns {boolean}
  */
 export function isEndedOn(entry, schedule, cardDate, currentDate = startOfToday()) {
-    if (!endsForGood(entry, schedule)) return false;
+    const final = finalShow(entry, schedule);
+    if (!final) return false;
     const day = new Date(cardDate);
     day.setHours(0, 0, 0, 0);
-    if (day > parseLocalDate(entry.activePeriod.end)) return isEndedNight(entry, schedule, day);
+    if (day > parseLocalDate(final)) return isEndedNight(entry, schedule, day);
     return hasEnded(entry, schedule, currentDate);
+}
+
+/**
+ * The last day an ended show is still listed (#380 §5): the later of 14 days
+ * after its final show and its first missed night — the same window the
+ * calendar banners nights in (rule 1), so every view lets go of it together.
+ * @param {Object} entry - Schedule entry
+ * @param {string} finalIso - Its final show
+ * @returns {string} YYYY-MM-DD
+ */
+function listedUntil(entry, finalIso) {
+    const grace = parseLocalDate(finalIso);
+    grace.setDate(grace.getDate() + ENDED_GRACE_DAYS);
+    const graceIso = toLocalISO(grace);
+    const missed = firstMissedNight(entry, finalIso);
+    return missed && missed > graceIso ? missed : graceIso;
+}
+
+/**
+ * What a surface with no card date lists (#380 §5), against the current date:
+ * each entry with its state. Replaces `activeEntries()` on the detail table,
+ * the map cards, the host section and the KJ views.
+ *
+ *   running  — runs today (inside its lifespan), with no known ending; the old
+ *              half of a Split is running until its end and is never labelled
+ *   ending   — a known ending whose final show is today or ahead: "Ending on …"
+ *   ended    — its final show has passed, inside the calendar's listing window
+ *              (14 days, or the first missed night if later): "Ended"
+ *
+ * Left out: a show not started yet (no announcement, ADR-016 §4), an ended
+ * show past its window, and the old half of a Split once its end has passed.
+ * One-time entries always pass as `running`; surfaces that drop spent ones
+ * still do so with `isPastOnceEvent`.
+ *
+ * @param {Object[]} schedule - A venue's schedule
+ * @param {Date} [currentDate] - The current date (defaults to today)
+ * @returns {Array<{ entry: Object, state: 'running'|'ending'|'ended', finalShow: string|null }>}
+ */
+export function listedEntries(schedule, currentDate = startOfToday()) {
+    const today = new Date(currentDate);
+    today.setHours(0, 0, 0, 0);
+    const todayIso = toLocalISO(today);
+    const out = [];
+    for (const entry of schedule || []) {
+        if (entry?.frequency === 'once') {
+            out.push({ entry, state: 'running', finalShow: null });
+            continue;
+        }
+        const start = entry?.activePeriod?.start;
+        if (start && start > todayIso) continue;             // not started: not announced
+        const final = finalShow(entry, schedule);
+        if (!final) {                                         // no ending (or a Split's old half)
+            if (isActiveOn(entry, today)) out.push({ entry, state: 'running', finalShow: null });
+            continue;
+        }
+        if (final >= todayIso) out.push({ entry, state: 'ending', finalShow: final });
+        else if (todayIso <= listedUntil(entry, final)) out.push({ entry, state: 'ended', finalShow: final });
+    }
+    return out;
 }
 
 /**
@@ -428,16 +566,26 @@ export function getVenueExclusionForDate(venue, date) {
 }
 
 /**
- * Collect a venue's exclusion dates strictly after today, within `days` from
- * today, de-duplicated across schedule entries and sorted chronologically.
- * Today is excluded — a closure today is surfaced separately as a "Closed today"
- * notice (see getVenueExclusionForDate), so it shouldn't repeat in this list.
+ * How far ahead "Upcoming closures" looks (#380 §6, owner): 30 days, the
+ * site's other window, and like the others day 30 itself is outside.
+ */
+export const UPCOMING_CLOSURE_DAYS = 30;
+
+/**
+ * Collect a venue's exclusion dates strictly after the current date and less
+ * than `days` ahead of it, de-duplicated across schedule entries and sorted
+ * chronologically. Today is left out — a closure today is surfaced separately
+ * as a "Closed today" notice (see getVenueExclusionForDate), so it shouldn't
+ * repeat in this list. Only a night the show would actually run counts
+ * (#380 §6): a closure on a night it does not run, or after its final show,
+ * closes nothing and is never listed.
  * @param {Object} venue - Venue object (needs .schedule)
- * @param {number} [days=60] - Look-ahead window in days
+ * @param {number} [days=UPCOMING_CLOSURE_DAYS] - Look-ahead window in days
+ * @param {Date} [currentDate] - The current date (defaults to today)
  * @returns {Array<{date: string, reason: string|null}>}
  */
-export function getUpcomingExclusions(venue, days = 60) {
-    const today = new Date();
+export function getUpcomingExclusions(venue, days = UPCOMING_CLOSURE_DAYS, currentDate = startOfToday()) {
+    const today = new Date(currentDate);
     today.setHours(0, 0, 0, 0);
     const horizon = new Date(today);
     horizon.setDate(horizon.getDate() + days);
@@ -449,10 +597,10 @@ export function getUpcomingExclusions(venue, days = 60) {
             const dateStr = ex?.date;
             if (!dateStr || seen.has(dateStr)) continue;
             const d = parseLocalDate(dateStr);
-            // Outside the show's lifespan the exclusion can never apply
-            // (ADR-016) — the show is not running that night anyway.
-            if (!isActiveOn(entry, d)) continue;
-            if (d > today && d <= horizon) {
+            // A night the show would not run anyway closes nothing: off its
+            // pattern, outside its lifespan (ADR-016), after its final show.
+            if (!scheduleMatchesDate(entry, d)) continue;
+            if (d > today && d < horizon) {
                 seen.add(dateStr);
                 upcoming.push({ date: dateStr, reason: ex.reason || null });
             }

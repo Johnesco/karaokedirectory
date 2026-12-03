@@ -43,7 +43,7 @@
 - Because data arrives by `fetch`, the site must be served over http(s). Opening `index.html` from disk won't work (`fetch` is blocked on `file://`).
 - **There is no second data source.** Supabase was parked by [ADR-009](docs/adr/009-park-supabase.md) — the scaffolding lives in `_deprecated/supabase/`, and `js/config.js`, the `useSupabase` flag, and the CDN bundle are gone. Re-entry trigger is written into that ADR: the moment the directory needs a *write* path.
 - **`data.json` stands in for a database** until it converts to a relational (or more fitting) one. Shape new data so it maps cleanly onto tables: the schema is the column types, `validate-data.js` the constraints (a rule a table would enforce belongs there, not in a view), git the audit log, and `activePeriod` a validity range. See functional spec §11 "`data.json` as a stand-in database"
-- **Time lives at two levels, both `activePeriod`** (ADR-016): a venue's bounds the venue, a schedule entry's bounds that show. `scheduleMatchesDate()` honours the show's window, so date-aware surfaces answer for their date; surfaces with no date (detail table, host section, search, KJ views, generated pages) list shows running today via `activeEntries()`. Nothing announces a coming change — it just happens on its date
+- **Time lives at two levels, both `activePeriod`** (ADR-016): a venue's bounds the venue, a schedule entry's bounds that show. `scheduleMatchesDate()` honours the show's window, so date-aware surfaces answer for their date; surfaces with no date (detail table, map card, host section, KJ views, generated pages) list shows via `listedEntries()` (#380 §5): running today, a known ending labelled "Ending on <final show>", a recent one "Ended" for the calendar's listing window. Nothing announces a coming start — it just happens on its date
 - Service layer abstracts data access (`js/services/venues.js`). It reads whatever `initVenues()` is handed, so the source is swappable — but there is only one source today (ADR-009)
 - Schedule matching logic handles complex recurrence patterns
 - **Three layers, three units (ADR-013):** storage's unit is the **venue**, identity's unit is the **registries**, presentation's unit is the **show** — the derived `{venue, schedule entry}` pair that `getVenueEventsForDate()` emits ("one row per show"). Views group shows; they do not own bespoke pipelines. A recurring named production (Story-Oke) is its host registry entry — "all its shows" is the host lens, not a new entity type
@@ -71,7 +71,7 @@ Daily venues can dominate the calendar and overshadow weekly, bi-weekly, or mont
 The app is designed for someone on their phone asking "where's karaoke tonight?" Quick search, minimal clicks, fast load, no account required.
 
 ### 7. Community-Sourced, Editorially Controlled
-Anyone can submit a venue, but inclusion is curated. The `active` flag allows quiet removal without deleting data. No public archive. One label, by the owner's decision ([ADR-020](docs/adr/020-ended-shows-are-labelled.md)): a show whose last night has arrived is bannered **"Ended"** on the calendar, on its past nights and for 14 days after, then gone. Each card answers for its own night (#378): the nights after a last night entered ahead of time read "Ended" at once, while its own nights read normally until it arrives.
+Anyone can submit a venue, but inclusion is curated. The `active` flag allows quiet removal without deleting data. No public archive. One label, by the owner's decision ([ADR-020](docs/adr/020-ended-shows-are-labelled.md)): a show whose **final show** has passed is bannered **"Ended"** on the calendar, on its past nights and for 14 days after (plus always the first missed night), then gone. The final show is derived (#380): the last night it ran on or before its `end`, which is "ended as of", any day. Each card answers for its own night (#378): the nights after a final show still ahead read "Ended" at once, while its own nights read normally until it has passed. The views with no date (#380 §5) say "Ending on <final show>" before it and "Ended" for the same window after, never "Closed"
 
 ### 8. Intentionally Minimal
 No accounts, favorites, history, social features, or personalization. Every visit starts fresh and equal. Features are only added if they serve the core "find karaoke" use case.
@@ -178,7 +178,7 @@ karaokedirectory/
 ├── schema/
 │   └── venue.schema.json  # Authoritative venue schema (ADR-005)
 │
-├── e2e/                   # Playwright specs (23 files) — run by `npm test`, gated in CI. `data-smoke.spec.js` is the subset a data publish runs
+├── e2e/                   # Playwright specs (27 files) — run by `npm test`, gated in CI. `data-smoke.spec.js` is the subset a data publish runs
 ├── test/                  # node --test unit specs (13 files: 11 listed by name, plus sections and print) — run by `npm run test:unit`
 │   ├── date.test.mjs      # Schedule matching, exclusions, lifespans, date ranges
 │   ├── venues.test.mjs    # venuePasses, search predicates, host hydration
@@ -242,10 +242,11 @@ When adding or modifying venues in `js/data.json`, follow this structure:
       exclusions: [           // Optional: dates this recurring show is skipped (holiday/closure)
         { date: "2026-12-25", reason: "Holiday" }  // objects only — reason optional. A bare date string is NOT accepted (#169)
       ],
-      activePeriod: {         // Optional: the show's lifespan (ADR-016, #288) — its known first and/or last night.
+      activePeriod: {         // Optional: the show's lifespan (ADR-016, #288) — its known first night and/or the day it ended as of.
         end: "2026-10-14"     // At least one bound; a missing one is open. Written only when known, never backfilled.
       },                      // A change = end the old entry + a new entry with `start`; a correction = edit in place.
-                              // Not allowed on "once" entries. Due for removal 30 days after `end`: the curator's
+                              // `end` is any day; the FINAL SHOW (last night it ran on or before it) is derived, #380.
+                              // Not allowed on "once" entries. Due for removal 30 days after the final show: the curator's
                               // "To prune" list (on Today) flags it and removes it only when asked (validator warns)
       host: {                 // Optional: overrides venue-level host for this show only
         name: "Guest KJ",     // See "Per-show host override" below
@@ -420,8 +421,8 @@ Tags are rendered as color-coded badges in VenueCard, VenueModal and MapView usi
 
 ### Search Feature
 - Navigation updates `searchQuery` state; **WeeklyView and AlphabeticalView** subscribe to that key. MapView does not — the map filters by time (#217). State is the only change channel — never `setState` and then `emit` the same change (#157)
-- `venues.js` → `venueMatchesSearch()` matches: venue name, city, venue-level host name/affiliation, per-show host name/affiliation, and tags (ID + label)
-- It does **not** match event names. This file claimed otherwise for months; `venueMatchesSearch` never reads `entry.eventName`. Adding it is a one-line change tracked on #37 — until that lands, the omission is the truth
+- **Search is per show** (#380 §7). `venues.js` → `showMatchesSearch(venue, entry, query)` matches the venue's name, city, tags (ID + label) and "dedicated", which hold for every show there, or **that show's** host name/affiliation (`resolveHostFor`, the full swap). The calendar filters each show with it in `getVenueEventsForDate()`, so a KJ search lists only that KJ's nights. The A–Z list uses `venueMatchesSearch()`: a venue fact, or a show it lists (`listedEntries`) with a matching host
+- It does **not** match event names. This file claimed otherwise for months; neither function reads `entry.eventName`. Adding it is a one-line change tracked on #37 — until that lands, the omission is the truth
 - Empty results collapse day cards to header-only (`.day-card--empty`)
 
 ### URL Query Params
@@ -536,7 +537,7 @@ The curator runs on **:8765** via `node server.js` (its `start.cmd`), with its o
 
 **Updated, New and corrections** (#335, #329). The panel's *Correct it* sets the show's `changed` to today when something actually changed (applied with nothing altered it only confirms, #383), and *Changes from…* (the Split) sets it on the new show to the date the change takes effect. Either way the show is listed under **Updated** on the site for 30 days. A newly added venue or show is stamped `created` instead and is **New**. The confirmation records that once lived in an `_announcements` list (#276) are gone (#331); `lastVerified` is stored, not derived.
 
-**A show's lifespan is set in the curator, and pruning is flagged, never automatic** (#288, ADR-016). The show action panel sets it: a first night in *Correct it*, an end in *Ended*, and *Changes from…* (the **Split**) for a change on a date. The old show ends the day before, and a new one starts that day, carrying `changed` and confirmed for its first night. A show past its last night reads "ended" and is exempt from the overdue/never counts. Today's **"To prune"** list lists every show more than 30 days past its last night (ended recurring shows and spent one-time events) and the header counts them. Nothing is removed on Save or Publish; each removal is the owner's click.
+**A show's lifespan is set in the curator, and pruning is flagged, never automatic** (#288, ADR-016). The show action panel sets it: a first night in *Correct it*, an end in *Ended*, and *Changes from…* (the **Split**) for a change on a date. The old show ends the day before, and a new one starts that day, carrying `changed` and confirmed for its first night. A show past its `end` reads "ended" and is exempt from the overdue/never counts. Today's **"To prune"** list lists every show more than 30 days past its final show (ended recurring shows; #380, via the repo's `pruneDueFrom()`) or date (spent one-time events) and the header counts them. Nothing is removed on Save or Publish; each removal is the owner's click.
 
 **`created` is stamped by the curator; a placement is set there too** (#323, data #322, ADR-017). Adding a venue, or a show or one-time event with the panel's *+ show* / *+ one-time* (Form or Posters), writes today's date as `created`, so nobody types it — and **adding is confirming** (#353, owner): the new show's `lastVerified` is stamped with its first night it runs (a one-time event: its date), because nothing is entered without being confirmed first. A Split keeps the old show's `created` (a day or time change is not news) unless its **genuinely new show** box is ticked. The panel's **☆ Feature** tab sets a placement on a recurring show: ticked with no dates is `featured: true`, dates make a window, unticking removes it; it is not offered on one-time events, and a Split gives each half only the placement nights it runs. Save runs the same checks the repo would (a window that ends before it starts, `featured` on a one-time event, a malformed date) and warns if any would stop Publish; the repo's validator is the gate.
 
@@ -584,7 +585,7 @@ npm run data:publish      # gates, then open the data PR with auto-merge on (no 
 |---|---|---|
 | `validate:all` | `js/data.json` against `schema/venue.schema.json`, plus cross-row checks and data-quality warnings; CSS load order on all 4 pages | Non-zero exit fails CI. Warnings are informational and do not fail |
 | `test:unit` | `js/utils/date.js`, `js/utils/hosts.js`, and the pure predicates in `js/services/venues.js` | **Pure modules only.** View classes belong to e2e — do not unit test them |
-| `npm test` | Behaviour across all 4 pages, 23 spec files | Starts its own server on **:3456**, so it will not collide with `npm run dev` |
+| `npm test` | Behaviour across all 4 pages, 27 spec files | Starts its own server on **:3456**, so it will not collide with `npm run dev` |
 
 **A data publish does not run the full suite** (#395). When a PR's only changed file is `js/data.json`, the `End-to-end tests` job runs the generated-page build and `e2e/data-smoke.spec.js` (the calendar renders, A to Z holds every active venue, a venue opens, the submit page builds its tags, no page errors) and skips the rest. The job still reports, because branch protection requires it by name. Every other PR and every push to main run everything, and the full suite also runs **nightly** (and on demand) against the live data, because several specs read real data and today's date and can fail with no code change. A spec that must see a particular show **patches it into the fetched data and clears the real ones first**; #393 blocked a valid publish by not doing that.
 
@@ -711,9 +712,9 @@ Current ADRs:
 - [ADR-013](docs/adr/013-show-centric-presentation.md) — Venue-rooted storage, registry identity, show-centric presentation: the **show** (a derived `{venue, schedule entry}` pair) is the unit of display; storage stays venue-rooted; series are represented by their host registry entry
 - [ADR-014](docs/adr/014-tag-colors-authored-css.md) — Tag colours are authored CSS; `data.json` is purely factual
 - [ADR-015](docs/adr/015-one-confirmation-per-show-date.md) — **One confirmation, anchored to the show date**: a show carries one public date, the night the latest evidence confirms (supersedes the ADR-013 evidence-level addendum)
-- [ADR-016](docs/adr/016-show-lifespan.md) — **A show's lifespan, recorded as it becomes known**: an optional `activePeriod` on the schedule entry, never backfilled; a change is an end plus a start; no announcement; shows 30+ days past their last night are flagged in the curator's "To prune" tab and removed only when the owner asks
+- [ADR-016](docs/adr/016-show-lifespan.md) — **A show's lifespan, recorded as it becomes known**: an optional `activePeriod` on the schedule entry, never backfilled; a change is an end plus a start; no announcement; shows 30+ days past their final show (#380) are flagged in the curator's "To prune" tab and removed only when the owner asks
 - [ADR-017](docs/adr/017-day-card-sections-and-featured-placement.md) — **Day-card sections, and featured placement**: shows grouped into Specials / New / Featured / Verified / the rest, alphabetical within each; amends Display Philosophy #1; a gate on the first paid placement
-- [ADR-020](docs/adr/020-ended-shows-are-labelled.md) — **An ended show is labelled "Ended" on the calendar**: derived from `activePeriod.end` (a Split's old half excluded), every card bannered including past nights, listed for 14 days after the last night; amends ADR-016 §4 and Display Philosophy #7. Amended by #378: each card answers for its own night, so a last night entered ahead of time banners the nights after it at once
+- [ADR-020](docs/adr/020-ended-shows-are-labelled.md) — **An ended show is labelled "Ended" on the calendar**: derived from `activePeriod.end` (a Split's old half excluded), every card bannered including past nights, listed for 14 days after the final show (#380: derived from `end`, plus the first missed night); amends ADR-016 §4 and Display Philosophy #7. Amended by #378: each card answers for its own night, so a last night entered ahead of time banners the nights after it at once
 
 ## Security Considerations
 - Always use `escapeHtml()` when rendering user-provided content

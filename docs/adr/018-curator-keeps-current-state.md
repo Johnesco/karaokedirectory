@@ -43,7 +43,7 @@ separate.
    - Correct fixes the fields and confirms the next night.
    - Changes from… splits the show and sets `changed`.
    - Add sets `created`.
-   - Night off and Last night set the exclusion and the lifespan end.
+   - Night off and Ended (was *Last night*, #383) set the exclusion and the lifespan end.
 
    No history is kept. **Git is the only history:** every version of the
    public file that was ever published.

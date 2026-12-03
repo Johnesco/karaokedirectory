@@ -1,6 +1,6 @@
 # ADR-016: A show's lifespan, recorded as it becomes known
 
-**Status:** Accepted. §4 amended by [ADR-020](020-ended-shows-are-labelled.md): an ended show is labelled "Ended" on the calendar
+**Status:** Accepted. §4 amended by [ADR-020](020-ended-shows-are-labelled.md): an ended show is labelled "Ended" on the calendar. §4 and §5 amended by #380 (2026-12-03): the views with no date list a known ending ("Ending on") and a recent one ("Ended") through `listedEntries()`, and the 30 days count from the final show
 **Date:** 2026-09-26
 **Tickets:** #288
 **Related:** [ADR-013](013-show-centric-presentation.md) (the show is the unit of presentation) · [ADR-015](015-one-confirmation-per-show-date.md) (a date means the night it is about) · #169 (the 30-day grace for spent one-time events)
@@ -87,8 +87,17 @@ dropped spent one-time events (the map card, the "Also" line) still do so with
 row is hidden because "Every Thursday" with no date reads as *now*, and
 labelling it would be the announcement this decision declines.
 
-**5. Ended entries are removed once `end` is 30 days past — flagged, then
-removed on the curator's say-so.** We keep no history of shows, in the public
+(#380 §5, 2026-12-03: an *ending* is now labelled on these surfaces.
+`listedEntries()` replaces `activeEntries()` there: a known ending reads
+"Ending on <final show>" and a recent one "Ended" for the calendar's listing
+window, then it is gone; see ADR-020 §6. A start is still not announced.
+`activeEntries()` remains the running-only rule for the "Also" line.)
+
+**5. Ended entries are removed 30 days after their final show — flagged,
+then removed on the curator's say-so.** (#380: counted from the final show, the
+last night the show ran on or before `end`, not from `end`, which is "ended as
+of" and often later; `pruneDueFrom()` and `PRUNE_AFTER_DAYS` in
+`js/utils/date.js`, which the curator imports and the validator mirrors.) We keep no history of shows, in the public
 file or in the curator master. For 30 days an ended entry still renders on the
 past dates that can still be viewed (this week's collapsed days, a week
 navigated back); after that it is due for removal, and git holds what was
@@ -161,7 +170,8 @@ schema definition already exist.
   that already exists.
 - `isActiveOn()` answers for venues and shows alike, and `activeEntries()` is
   the date-less rule. The detail schedule table, the host section, the KJ views
-  and `venueMatchesSearch()` gain a filter they have never had, so an ended
+  and `venueMatchesSearch()` gain a filter they have never had (#380 §5, §7:
+  now `listedEntries()`, and search is per show via `showMatchesSearch()`), so an ended
   show's host stops matching search. The "Also" line on a calendar card reads
   other shows as of the card's own date rather than today. Nothing changes for
   an entry without a window, so the data as it stands renders exactly as before.
@@ -185,7 +195,7 @@ schema definition already exist.
   stale-confirmation warning skips them.
 - The curator gains a lifespan panel on each schedule row (first and last
   night, and a Split action for a change on a date) and a "To prune" section:
-  every show more than 30 days past its last night — ended recurring shows and
+  every show more than 30 days past its final show (#380) — ended recurring shows and
   spent one-time events alike — flagged in its own dashboard tab and counted in
   the header, removed one at a time or all at once, always behind a
   confirmation, never on Save or Export. Removal edits the master itself, so

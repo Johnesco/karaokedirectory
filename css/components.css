@@ -1193,6 +1193,20 @@ a.tag:focus-visible {
     color: var(--color-primary);
 }
 
+/* "Ending on Nov 11" / "Ended" on a show in a date-less view (#380 §5): the
+   detail table, the map cards, the KJ dossier. A plain muted label, not a tag:
+   a fact about this show's dates, never a colour of its own. */
+.schedule-state {
+    display: inline-block;
+    margin-left: var(--spacing-xs);
+    padding: 0 var(--spacing-xs);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-sm);
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+}
+
 /* Venue Card Selected State */
 .venue-card--selected {
     border-left: 3px solid var(--color-primary);

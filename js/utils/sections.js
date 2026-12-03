@@ -11,7 +11,7 @@
  *   (the rest)  everything else; no heading
  *   (closed)    a night off on this card's date (#465); no heading, after the
  *               rest and before ended — the card carries its "Closed" banner
- *   (ended)     a show past its last night (#373); no heading, always last —
+ *   (ended)     a show past its final show (#373, #380); no heading, always last —
  *               each card carries its own "Ended" banner
  *
  * A show sits in exactly one section — the first it qualifies for, in the
@@ -30,7 +30,7 @@
  * unit-tested without a DOM (test/sections.test.mjs).
  */
 
-import { hasEnded, isEndedOn, getScheduleExclusion, daysSince, parseLocalDate, startOfToday, VERIFIED_WINDOW_DAYS, formatDateMonthDay } from './date.js';
+import { hasEnded, isEndedOn, finalShow, getScheduleExclusion, daysSince, parseLocalDate, startOfToday, VERIFIED_WINDOW_DAYS, formatDateMonthDay } from './date.js';
 
 /**
  * Both windows — New and Verified — are the one 30-day clock (#330). New uses
@@ -150,7 +150,7 @@ export function isFeaturedShow(venue, entry, cardDate) {
 export function sectionOf(venue, entry, { cardDate, currentDate = startOfToday() }) {
     // Ended first (#373): a show that no longer runs is not New, Verified or
     // anything else, whatever its dates say. Decided for this card's night
-    // (#378), so a future last night reads normally until it arrives.
+    // (#378), so a final show still ahead reads normally until it has passed (#380).
     const ended = cardDate
         ? isEndedOn(entry, venue?.schedule, cardDate, currentDate)
         : hasEnded(entry, venue?.schedule, currentDate);
@@ -186,7 +186,8 @@ export function sectionReason(venue, entry, { cardDate, currentDate = startOfTod
 
     if (key === 'special') return { key, text: 'Special: one-time event' };
 
-    if (key === 'ended') return { key, text: `Ended: last night ${md(entry.activePeriod.end)}` };
+    // The derived final show (#380), not the stored end: that is "ended as of".
+    if (key === 'ended') return { key, text: `Ended: final show ${md(finalShow(entry, venue?.schedule))}` };
 
     if (key === 'closed') {
         const { reason } = getScheduleExclusion(entry, cardDate);

@@ -80,10 +80,10 @@ export class VenueCard extends Component {
         const classes = ['venue-card'];
         if (isSpecialEvent) classes.push('venue-card--special-event');
         if (exclusion) classes.push('venue-card--excluded');
-        // Ended (#373, #378): decided per card. A night after the show's last
-        // night always reads "Ended"; its own nights do once the last night
-        // has arrived. One diagonal banner across the whole card, so nobody
-        // mistakes it for a live show. Without a date, whether it has arrived.
+        // Ended (#373, #378, #380): decided per card. A night after the show's
+        // final show reads "Ended" (within the grace); its own nights do once
+        // the final show has passed. One diagonal banner across the whole card,
+        // so nobody mistakes it for a live show. Without a date, whether it has.
         const ended = !schedule ? false
             : cardDate ? isEndedOn(schedule, venue.schedule, cardDate)
             : hasEnded(schedule, venue.schedule);

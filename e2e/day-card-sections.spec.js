@@ -29,7 +29,7 @@ function shape(data) {
   const old = isoOf(new Date(today.getFullYear() - 1, today.getMonth(), 1));
 
   for (const v of data.listings) {
-    // Shows whose last night has come (#373, #378) would add an Ended section;
+    // Shows whose final show has passed (#373, #378, #380) would add an Ended section;
     // ended-show.spec.js covers those, so this fixture drops them.
     v.schedule = (v.schedule || []).filter(e => !(e.activePeriod?.end && e.activePeriod.end <= iso));
     delete v.created;
