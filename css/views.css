@@ -976,8 +976,13 @@ body.view--map .map-view__container {
     margin-bottom: var(--spacing-sm);
 }
 
-/* Closure notices (.map-venue-card__exclusion-banner / __upcoming-closures) are
-   styled with the modal variants in components.css. */
+/* Closure notices (.map-venue-card__exclusion-banner, and the shared
+   .venue-detail__upcoming-closures line, #380 §6) are styled with the modal
+   variants in components.css. On the compact card the closures line sits
+   between the schedule and the actions, so it takes the schedule's gap below. */
+.map-venue-card .venue-detail__upcoming-closures {
+    margin: 0 0 var(--spacing-sm);
+}
 
 .map-venue-card__title {
     font-size: var(--font-size-lg);

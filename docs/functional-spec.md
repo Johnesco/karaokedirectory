@@ -3,7 +3,7 @@
 > **Status:** Living document — must be updated with every code change.
 > **Authority:** This is the single source of truth for application behavior. Code must match this spec; any discrepancy must be flagged and resolved.
 
-**Version:** 1.0.87
+**Version:** 1.0.88
 **Last updated:** December 2026
 **Application:** Austin Karaoke Directory
 **Live site:** https://www.karaokedirectory.com
@@ -93,7 +93,7 @@ Two dates drive the site, and every date rule uses one of them (or both, said so
 | Which day card is Today, which are past, the current week | Current date (through the 1 AM rollover) |
 | Surfaces with no date of their own: which shows and hosts they list | Current date |
 | The map's date filter (Today / This Week) | Current date |
-| "Upcoming closures" and "Closed Today" in the detail sections | Current date |
+| "Upcoming closures" (detail sections and map compact card) and "Closed Today" | Current date |
 | Dropping spent one-time events | Current date |
 | The validator's warnings, and the generated pages (the build date) | Current date |
 
@@ -591,7 +591,7 @@ The modal opens only when ALL of these conditions are met:
 | Closure banner | "Closed Today: [reason]" warning banner at the top, shown only when the venue is excluded on the current date (§11 Schedule Exclusions) |
 | Header | Venue name, event name (if special event), tags |
 | Location | Full address, "View Map" button, "Directions" button, "Share" button |
-| Schedule | Schedule table (all entries) + active period notice + "Upcoming closures" list (exclusion dates within the next 60 days) if applicable. Under `?fresh=1` (§18) the table gains a Verified column when any show here is verified |
+| Schedule | Schedule table (all entries) + active period notice + "Upcoming closures" list (closures less than 30 days ahead on nights the show runs, #380 §6) if applicable. Under `?fresh=1` (§18) the table gains a Verified column when any show here is verified |
 | Host | Host name, company, website, social links |
 | Social Media | Venue social links (if any) |
 | Contact | Phone number link (if venue has phone field) |
@@ -903,11 +903,12 @@ exclusions: [
 > code and both documents (#169).
 
 - An exclusion **suppresses** the recurring occurrence on that date, but the schedule still "matches" the date — so the venue renders with a **closure indicator** rather than disappearing (users hunting for it still find it in place).
-- Helpers in `js/utils/date.js`: `getScheduleExclusion(entry, date)` (per-entry), `getVenueExclusionForDate(venue, date)` (venue-level — is it closed on a given date?), and `getUpcomingExclusions(venue, days)` (future closures within a window, today excluded).
+- Helpers in `js/utils/date.js`: `getScheduleExclusion(entry, date)` (per-entry), `getVenueExclusionForDate(venue, date)` (venue-level — is it closed on a given date?), and `getUpcomingExclusions(venue, days = UPCOMING_CLOSURE_DAYS, currentDate)` (future closures within a window, today excluded).
 - **Display by surface:**
   - **Weekly calendar** (§2) — dimmed card with a "Closed" banner on the excluded date
-  - **Map** (§4) — dimmed marker; "Closed Today: [reason]" banner in the floating card
-  - **Detail modal / map expanded card** (§7) — "Closed Today: [reason]" banner plus an "Upcoming closures" list (next 60 days, e.g. "Jun 20 (Holiday), Jun 27")
+  - **Map** (§4) — dimmed marker; "Closed Today: [reason]" banner and the "Upcoming closures" line in the floating compact card (#380 §6)
+  - **Detail modal / map expanded card** (§7) — "Closed Today: [reason]" banner plus an "Upcoming closures" list (e.g. "Jun 20 (Holiday), Jun 27")
+  - **"Upcoming closures"** (#380 §6, owner) lists closures after today and **less than 30 days ahead** (`UPCOMING_CLOSURE_DAYS`; day 30 is outside, like the site's other 30-day windows), read against the current date. Only a night the show would actually run counts (`scheduleMatchesDate()`): a closure on a night off its pattern, outside its lifespan or after its final show closes nothing and is never listed. Generated pages carry no closures.
 - Exclusions are **interruptions inside a show's life** — a holiday, a temporary closing. A show's start and end belong in its `activePeriod` ("Show Lifespan" below), not in a run of exclusions. An exclusion outside that window can never apply: it is left out of "Upcoming closures" and the validator warns about it.
 
 ### Show Lifespan
@@ -1940,6 +1941,7 @@ Clarity's banner stored a choice in `localStorage` under `kd_analytics_consent`.
 | 2026-12 | 1.0.85 | #380 §2–§3: the two dates named. New §2 "Card Date and Current Date" says which date every date rule reads. In code, `asOf` becomes `currentDate` and card-night parameters become `cardDate`; the options of `sectionOf` / `sectionReason` / `groupShows` are now `{ cardDate, currentDate }` (were `{ date, asOf }`), and the `currentDate` parameter of `getScheduleContext` (it held the card date) is now `cardDate`. Also a doc-comment typo fixed ("bans" → "banners"). No behaviour change. | Claude Code |
 | 2026-12 | 1.0.86 | #380 §4 (owner, 2026-11-05; #476 folded in): Ended counts from the **final show**, derived from `activePeriod.end` (now "ended as of", any day) as the last night the show ran on or before it, skipping nights off (`finalShow()`). Rule 1: a card after the final show is bannered on its nights within 14 days, plus always the first missed night (`firstMissedNight()`), so a monthly show gets one Ended card. Rule 2: a card on or before it reads normally until the current date is past it, so a final show tonight reads normally tonight (#378 bannered from `end` itself). Late entries go quiet. The prune timer counts from the same date (`pruneDueFrom()`, `PRUNE_AFTER_DAYS`); the validator mirrors both and its warning names the final show; the curator's To prune list reads the repo's helper. Debug text "Ended: final show …". "Last night" reworded across the docs, ADR-016 §5 and ADR-020 §1/§3/§4 amended, schema description updated. §11 "Show Lifespan" updated. | Claude Code |
 | 2026-12 | 1.0.87 | #380 §5 (owner, 2026-11-05): the surfaces with no date of their own (detail table, map compact card, host section, KJ views, generated pages) list shows through `listedEntries()` instead of `activeEntries()`: a known ending reads **"Ending on <final show>"**, a recent one **"Ended"** for the calendar's listing window (14 days, or the first missed night if later), then it drops off. A Split's old half is never labelled; a start is still not announced. The map's All filter keeps a venue whose only show is listed as Ended. `build-pages.js` loads the rule from `date.js`; an ended show on a generated page has no event markup. ADR-020 §6 and ADR-016 §4 amended |
+| 2026-12 | 1.0.88 | #380 §6 (owner, 2026-11-05): "Upcoming closures" looks **30 days** ahead (`UPCOMING_CLOSURE_DAYS`, was a hard-coded 60; day 30 outside) from the current date, and lists only closures on nights the show would actually run — not off its pattern, outside its lifespan or after its final show. The map compact card now carries the same line under its schedule. |
 
 ---
 

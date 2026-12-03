@@ -59,6 +59,7 @@ import {
   isActiveOn,
   activeEntries,
   getUpcomingExclusions,
+  UPCOMING_CLOSURE_DAYS,
 } from '../js/utils/date.js';
 
 // January 2026 has five Fridays: 2, 9, 16, 23, 30.
@@ -659,6 +660,35 @@ describe('show lifespan — activePeriod on a schedule entry (ADR-016)', () => {
     });
     assert.equal(getUpcomingExclusions({ schedule: [show()] }).length, 1);
     assert.equal(getUpcomingExclusions({ schedule: [show({ end: iso(3) })] }).length, 0);
+  });
+});
+
+describe('getUpcomingExclusions — the next 30 days, nights the show runs (#380 §6)', () => {
+  // Thu Dec 3 2026. Thursdays ahead: Dec 10, 17, 24, 31; Jan 7.
+  const NOW = new Date(2026, 11, 3);
+  const thu = (exclusions, over = {}) => ({ frequency: 'every', day: 'Thursday', exclusions, ...over });
+  const dates = (schedule) => getUpcomingExclusions({ schedule }, undefined, NOW).map((e) => e.date);
+
+  it('looks 30 days ahead: day 29 is in, day 30 is out, like the other windows', () => {
+    assert.equal(UPCOMING_CLOSURE_DAYS, 30);
+    // Day 29 is Fri Jan 1, day 30 Sat Jan 2: a show on each.
+    const fri = { frequency: 'every', day: 'Friday', exclusions: [{ date: '2027-01-01' }] };
+    const sat = { frequency: 'every', day: 'Saturday', exclusions: [{ date: '2027-01-02' }] };
+    assert.deepEqual(dates([fri, sat]), ['2027-01-01']);
+  });
+  it('leaves out today, which is the "Closed today" notice', () => {
+    assert.deepEqual(dates([thu([{ date: '2026-12-03' }, { date: '2026-12-24', reason: 'Holiday' }])]), ['2026-12-24']);
+  });
+  it('a closure on a night the show does not run closes nothing', () => {
+    assert.deepEqual(dates([thu([{ date: '2026-12-25' }])]), [], 'Dec 25 is a Friday');
+  });
+  it('a closure after the final show closes nothing', () => {
+    assert.deepEqual(dates([thu([{ date: '2026-12-24' }], { activePeriod: { end: '2026-12-18' } })]), []);
+  });
+  it('de-duplicates across shows and sorts by date', () => {
+    const fri = { frequency: 'every', day: 'Friday', exclusions: [{ date: '2026-12-11', reason: 'Repairs' }] };
+    assert.deepEqual(dates([thu([{ date: '2026-12-24' }, { date: '2026-12-10' }]), fri, thu([{ date: '2026-12-10' }])]),
+      ['2026-12-10', '2026-12-11', '2026-12-24']);
   });
 });
 
