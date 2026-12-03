@@ -207,8 +207,9 @@ function addDays(iso, n) {
  *              entry carrying `changed`, usually a Split)
  *   added      a new venue, or a new show
  *   ended      a show given an end (activePeriod.end), worded "ended as of":
- *              any day, often the day the owner found out, never asserted to
- *              be a night the show ran — the site derives the final show (#380, #474)
+ *              the curator enters any day, often the day the owner found out
+ *              (#383), so the summary never asserts it was a night the show
+ *              ran (#474). Deriving a final show from it is #380, not yet built
  *   removed    a venue or show taken out (pruned)
  *   edited     anything else: venue facts, nights off, placements, links
  * One show can appear in two groups (confirmed AND ended, say). Pure, so it is
