@@ -11,7 +11,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { venuePasses, venueHasShowInRange, venueMatchesSearch, venueMatchesHost, byName, initVenues, hostMatches, resolveHostLabel } from '../js/services/venues.js';
+import { venuePasses, venueHasShowInRange, venueMatchesSearch, showMatchesSearch, venueMatchesHost, byName, initVenues, hostMatches, resolveHostLabel } from '../js/services/venues.js';
 import { hydrateVenues, isHostRef, resolveHostRef } from '../js/utils/hosts.js';
 
 const JAN = (d) => new Date(2026, 0, d);
@@ -211,9 +211,9 @@ describe('venueMatchesSearch', () => {
     assert.equal(venueMatchesSearch(v, 'spooktacular'), false);
   });
 
-  it('matches only the per-show hosts of shows running today (ADR-016)', () => {
-    // Search has no date of its own, so it answers for today. Relative to the
-    // real clock: venueMatchesSearch takes no reference date.
+  it('matches the per-show hosts of the shows it lists: running or recently ended, not to come (ADR-016, #380 §5)', () => {
+    // A–Z search has no date of its own, so it answers for today. Relative to
+    // the real clock: venueMatchesSearch takes no reference date.
     const iso = (days) => {
       const d = new Date();
       d.setDate(d.getDate() + days);
@@ -221,14 +221,52 @@ describe('venueMatchesSearch', () => {
     };
     const v = venue({
       schedule: [
-        { frequency: 'every', day: 'Tuesday', host: { name: 'KJ Departed' }, activePeriod: { end: iso(-1) } },
+        { frequency: 'every', day: 'Tuesday', host: { name: 'KJ Departed' }, activePeriod: { end: iso(-40) } },
+        { frequency: 'every', day: 'Monday', host: { name: 'KJ Recent' }, activePeriod: { end: iso(-1) } },
         { frequency: 'every', day: 'Thursday', host: { name: 'KJ Current' } },
         { frequency: 'every', day: 'Friday', host: { name: 'KJ Upcoming' }, activePeriod: { start: iso(10) } },
       ],
     });
     assert.equal(venueMatchesSearch(v, 'current'), true);
-    assert.equal(venueMatchesSearch(v, 'departed'), false, 'an ended show no longer matches');
+    assert.equal(venueMatchesSearch(v, 'recent'), true, 'a recent ending is still listed, labelled Ended');
+    assert.equal(venueMatchesSearch(v, 'departed'), false, 'a show past its listing window no longer matches');
     assert.equal(venueMatchesSearch(v, 'upcoming'), false, 'a show still to come is not announced');
+  });
+
+  it('a venue host covered by no show does not match', () => {
+    // Every show overrides the venue host (full swap), so it hosts nothing.
+    const v = venue({
+      host: { name: 'KJ Nobody' },
+      schedule: [{ frequency: 'every', day: 'Friday', host: { name: 'KJ Guest' } }],
+    });
+    assert.equal(venueMatchesSearch(v, 'nobody'), false);
+    assert.equal(venueMatchesSearch(v, 'guest'), true);
+  });
+});
+
+describe('showMatchesSearch — search is per show (#380 §7)', () => {
+  // Wicked Wings' shape: Tuesday with one KJ, the weekend with another.
+  const tue = { frequency: 'every', day: 'Tuesday', host: { name: 'DEB-O-RAH' } };
+  const sat = { frequency: 'every', day: 'Saturday' };
+  const v = venue({ name: 'Wicked Wings', tags: ['sports-bar'], host: { name: 'Isaac Moreno', affiliation: 'Moreno Karaoke' }, schedule: [tue, sat] });
+
+  it('a host matches only the shows that host runs', () => {
+    assert.equal(showMatchesSearch(v, tue, 'deb-o-rah'), true);
+    assert.equal(showMatchesSearch(v, sat, 'deb-o-rah'), false, 'the other KJ night at the same venue');
+    assert.equal(showMatchesSearch(v, sat, 'isaac'), true, 'the venue host covers the show without its own');
+    assert.equal(showMatchesSearch(v, tue, 'isaac'), false, 'a per-show host is a full swap');
+    assert.equal(showMatchesSearch(v, sat, 'moreno karaoke'), true, 'affiliation too');
+  });
+  it('a venue fact matches every show there', () => {
+    for (const q of ['wicked', 'austin', 'sports']) {
+      assert.equal(showMatchesSearch(v, tue, q), true, q);
+      assert.equal(showMatchesSearch(v, sat, q), true, q);
+    }
+  });
+  it('an empty query matches; event names do not (#37)', () => {
+    assert.equal(showMatchesSearch(v, tue, '  '), true);
+    const once = { frequency: 'once', date: '2026-01-30', eventName: 'Spooktacular' };
+    assert.equal(showMatchesSearch(v, once, 'spooktacular'), false);
   });
 });
 

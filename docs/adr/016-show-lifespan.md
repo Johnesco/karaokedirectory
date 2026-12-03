@@ -170,7 +170,8 @@ schema definition already exist.
   that already exists.
 - `isActiveOn()` answers for venues and shows alike, and `activeEntries()` is
   the date-less rule. The detail schedule table, the host section, the KJ views
-  and `venueMatchesSearch()` gain a filter they have never had, so an ended
+  and `venueMatchesSearch()` gain a filter they have never had (#380 §5, §7:
+  now `listedEntries()`, and search is per show via `showMatchesSearch()`), so an ended
   show's host stops matching search. The "Also" line on a calendar card reads
   other shows as of the card's own date rather than today. Nothing changes for
   an entry without a window, so the data as it stands renders exactly as before.

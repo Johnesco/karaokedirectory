@@ -17,9 +17,11 @@
  * - getVenueEventsForDate(date, options): the same, one row per show
  * - getVenuesSorted(options): all venues, alphabetical
  * - getVenuesWithCoordinates(options): map view
- * - venueMatchesSearch(venue, query) / venueMatchesHost(venue, query)
+ * - showMatchesSearch(venue, entry, query) / venueMatchesSearch(venue, query)
+ * - venueMatchesHost(venue, query)
  *
- * Search matches against: name, city, host, affiliation, tags (ID and label).
+ * Search matches against: name, city, tags (ID and label), and the host of
+ * each show — per show, so a KJ search lists only that KJ's nights (#380 §7).
  * It does NOT match event names — see #37.
  *
  * A second, unused query API lived here for months: searchVenues, filterVenues,
@@ -31,10 +33,10 @@
  * second implementation waiting to disagree with the first.
  */
 
-import { scheduleMatchesDate, isEndedNight, isActiveOn, activeEntries, listedEntries, getDateRange, parseLocalDate } from '../utils/date.js';
+import { scheduleMatchesDate, isEndedNight, isActiveOn, listedEntries, getDateRange, parseLocalDate } from '../utils/date.js';
 import { getSortableName, containsIgnoreCase } from '../utils/string.js';
 import { getTagConfig } from '../utils/tags.js';
-import { getVenueHosts } from '../utils/render.js';
+import { getVenueHosts, resolveHostFor } from '../utils/render.js';
 import { hydrateVenues } from '../utils/hosts.js';
 
 let venues = [];
@@ -264,43 +266,50 @@ export function resolveHostLabel(query) {
 }
 
 /**
- * Check if a venue matches search query
+ * Does the search query match one show (#380 §7)? Search is per show: a
+ * venue fact (name, city, tags, "dedicated") matches every show there, but a
+ * host matches only the shows that host runs — the show's own host, else the
+ * venue's (`resolveHostFor`, the full-swap rule). So searching one KJ no
+ * longer brings up another KJ's nights at the same venue.
+ *
+ * Does NOT match event names (#37).
+ *
+ * @param {Object} venue - Venue object
+ * @param {Object} entry - One of its schedule entries
+ * @param {string} query - Search query
+ * @returns {boolean} True if the show matches
+ */
+export function showMatchesSearch(venue, entry, query) {
+    if (!query?.trim()) return true;
+    const q = query.toLowerCase().trim();
+    if (venueFactsMatch(venue, q)) return true;
+    const host = resolveHostFor(venue, entry);
+    return containsIgnoreCase(host?.name, q) || containsIgnoreCase(host?.affiliation, q);
+}
+
+/**
+ * Does the search query match a venue? For the A–Z list, which has no date:
+ * a venue fact, or a show it lists (`listedEntries`, #380 §5 — running,
+ * ending, or recently ended) whose host matches. A host whose show dropped off
+ * no longer matches, and one whose show has not started is not announced
+ * (ADR-016).
  * @param {Object} venue - Venue object
  * @param {string} query - Search query
  * @returns {boolean} True if venue matches
  */
 export function venueMatchesSearch(venue, query) {
     if (!query?.trim()) return true;
-
     const q = query.toLowerCase().trim();
+    if (venueFactsMatch(venue, q)) return true;
+    return listedEntries(venue.schedule).some(({ entry }) => showMatchesSearch(venue, entry, q));
+}
 
-    // Search in name
-    if (containsIgnoreCase(venue.name, q)) return true;
-
-    // Search in city
-    if (containsIgnoreCase(venue.address.city, q)) return true;
-
-    // Search in host name
-    if (containsIgnoreCase(venue.host?.name, q)) return true;
-
-    // Search in affiliation
-    if (containsIgnoreCase(venue.host?.affiliation, q)) return true;
-
-    // Search in per-show hosts (multi-host venues like The Highball). Only
-    // shows running today: a host whose show ended must stop matching, and one
-    // whose show has not started is not announced (ADR-016).
-    for (const entry of activeEntries(venue.schedule)) {
-        if (containsIgnoreCase(entry.host?.name, q)) return true;
-        if (containsIgnoreCase(entry.host?.affiliation, q)) return true;
-    }
-
-    // Search in tags (by ID or label)
-    if (venueMatchesTag(venue, q)) return true;
-
-    // Search for "dedicated" venues
-    if (venueMatchesDedicated(venue, q)) return true;
-
-    return false;
+/** Name, city, tags and "dedicated": the facts every show at a venue shares. */
+function venueFactsMatch(venue, q) {
+    return containsIgnoreCase(venue.name, q)
+        || containsIgnoreCase(venue.address?.city, q)
+        || venueMatchesTag(venue, q)
+        || venueMatchesDedicated(venue, q);
 }
 
 /**
@@ -348,9 +357,11 @@ export function getVenueEventsForDate(date, options = {}) {
 
     const events = [];
     for (const venue of getActiveVenues()) {
-        if (!venuePasses(venue, { date, includeDedicated, searchQuery })) continue;
+        // Search is applied per show below (#380 §7), not per venue.
+        if (!venuePasses(venue, { date, includeDedicated })) continue;
 
         for (const schedule of venue.schedule) {
+            if (searchQuery && !showMatchesSearch(venue, schedule, searchQuery)) continue;
             // An ended show also appears on the nights it would have run for
             // ENDED_GRACE_DAYS after its last one, bannered "Ended" (#373).
             if (scheduleMatchesDate(schedule, date) || isEndedNight(schedule, venue.schedule, date)) {
