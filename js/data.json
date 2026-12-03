@@ -3539,6 +3539,17 @@
             "kjId": "deb-o-rah"
           },
           "lastVerified": "2026-10-13"
+        },
+        {
+          "frequency": "every",
+          "day": "Friday",
+          "startTime": "21:00",
+          "endTime": "02:00",
+          "host": {
+            "kjId": "deb-o-rah"
+          },
+          "created": "2026-12-03",
+          "lastVerified": "2026-12-04"
         }
       ],
       "coordinates": {
