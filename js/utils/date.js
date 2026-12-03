@@ -404,6 +404,65 @@ export function isEndedOn(entry, schedule, cardDate, currentDate = startOfToday(
 }
 
 /**
+ * The last day an ended show is still listed (#380 §5): the later of 14 days
+ * after its final show and its first missed night — the same window the
+ * calendar banners nights in (rule 1), so every view lets go of it together.
+ * @param {Object} entry - Schedule entry
+ * @param {string} finalIso - Its final show
+ * @returns {string} YYYY-MM-DD
+ */
+function listedUntil(entry, finalIso) {
+    const grace = parseLocalDate(finalIso);
+    grace.setDate(grace.getDate() + ENDED_GRACE_DAYS);
+    const graceIso = toLocalISO(grace);
+    const missed = firstMissedNight(entry, finalIso);
+    return missed && missed > graceIso ? missed : graceIso;
+}
+
+/**
+ * What a surface with no card date lists (#380 §5), against the current date:
+ * each entry with its state. Replaces `activeEntries()` on the detail table,
+ * the map cards, the host section and the KJ views.
+ *
+ *   running  — runs today (inside its lifespan), with no known ending; the old
+ *              half of a Split is running until its end and is never labelled
+ *   ending   — a known ending whose final show is today or ahead: "Ending on …"
+ *   ended    — its final show has passed, inside the calendar's listing window
+ *              (14 days, or the first missed night if later): "Ended"
+ *
+ * Left out: a show not started yet (no announcement, ADR-016 §4), an ended
+ * show past its window, and the old half of a Split once its end has passed.
+ * One-time entries always pass as `running`; surfaces that drop spent ones
+ * still do so with `isPastOnceEvent`.
+ *
+ * @param {Object[]} schedule - A venue's schedule
+ * @param {Date} [currentDate] - The current date (defaults to today)
+ * @returns {Array<{ entry: Object, state: 'running'|'ending'|'ended', finalShow: string|null }>}
+ */
+export function listedEntries(schedule, currentDate = startOfToday()) {
+    const today = new Date(currentDate);
+    today.setHours(0, 0, 0, 0);
+    const todayIso = toLocalISO(today);
+    const out = [];
+    for (const entry of schedule || []) {
+        if (entry?.frequency === 'once') {
+            out.push({ entry, state: 'running', finalShow: null });
+            continue;
+        }
+        const start = entry?.activePeriod?.start;
+        if (start && start > todayIso) continue;             // not started: not announced
+        const final = finalShow(entry, schedule);
+        if (!final) {                                         // no ending (or a Split's old half)
+            if (isActiveOn(entry, today)) out.push({ entry, state: 'running', finalShow: null });
+            continue;
+        }
+        if (final >= todayIso) out.push({ entry, state: 'ending', finalShow: final });
+        else if (todayIso <= listedUntil(entry, final)) out.push({ entry, state: 'ended', finalShow: final });
+    }
+    return out;
+}
+
+/**
  * The recurrence pattern alone, ignoring the lifespan.
  * @param {Object} schedule - Schedule entry
  * @param {Date} date

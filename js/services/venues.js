@@ -31,7 +31,7 @@
  * second implementation waiting to disagree with the first.
  */
 
-import { scheduleMatchesDate, isEndedNight, isActiveOn, activeEntries, getDateRange, parseLocalDate } from '../utils/date.js';
+import { scheduleMatchesDate, isEndedNight, isActiveOn, activeEntries, listedEntries, getDateRange, parseLocalDate } from '../utils/date.js';
 import { getSortableName, containsIgnoreCase } from '../utils/string.js';
 import { getTagConfig } from '../utils/tags.js';
 import { getVenueHosts } from '../utils/render.js';
@@ -118,7 +118,10 @@ export function venueHasShowInRange(venue, start, end = null) {
         return entries.some(entry => {
             if (entry.frequency !== 'once') {
                 const ends = entry.activePeriod?.end;
-                return !ends || parseLocalDate(ends) >= from;
+                if (!ends || parseLocalDate(ends) >= from) return true;
+                // An ended show stays on the map while the date-less views
+                // still list it, so its card can say "Ended" (#380 §5).
+                return listedEntries(entries, from).some(l => l.entry === entry);
             }
             return entry.date ? parseLocalDate(entry.date) >= from : false;
         });

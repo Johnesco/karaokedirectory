@@ -4,7 +4,7 @@
  */
 
 import { escapeHtml } from './string.js';
-import { formatScheduleEntry, formatActivePeriodText, formatDateMonthDay, scheduleMatchesDate, WEEKDAYS, getVenueExclusionForDate, getUpcomingExclusions, isPastOnceEvent, activeEntries, startOfToday } from './date.js';
+import { formatScheduleEntry, formatActivePeriodText, formatDateMonthDay, scheduleMatchesDate, WEEKDAYS, getVenueExclusionForDate, getUpcomingExclusions, isPastOnceEvent, activeEntries, listedEntries, startOfToday } from './date.js';
 import { buildMapUrl, buildDirectionsUrl, createSocialLinks, formatAddress, sanitizeUrl } from './url.js';
 import { isFreshLens, renderFreshness } from './freshness.js';
 
@@ -29,9 +29,10 @@ export function resolveHostFor(venue, scheduleEntry) {
  * host; both still appear here because both are genuinely associated with the
  * venue (the venue host covers the non-overridden shows).
  *
- * Per-show hosts come only from shows running on `currentDate` (ADR-016): a KJ whose
- * show ended is no longer associated with the venue, and one whose show has not
- * started yet is not announced.
+ * Per-show hosts come only from the shows a date-less view lists on
+ * `currentDate` (`listedEntries`, #380 §5): running, ending, or ended within
+ * the listing window. A KJ whose show ended longer ago is no longer associated
+ * with the venue, and one whose show has not started yet is not announced.
  *
  * @param {Object} venue
  * @param {Date} [currentDate] - The current date (defaults to today)
@@ -40,7 +41,7 @@ export function resolveHostFor(venue, scheduleEntry) {
 export function getVenueHosts(venue, currentDate = startOfToday()) {
     const hosts = [];
     if (venue?.host) hosts.push({ host: venue.host, scope: 'venue', scheduleEntry: null });
-    for (const entry of activeEntries(venue?.schedule, currentDate)) {
+    for (const { entry } of listedEntries(venue?.schedule, currentDate)) {
         if (entry.host) hosts.push({ host: entry.host, scope: 'show', scheduleEntry: entry });
     }
     return hosts;
@@ -90,9 +91,11 @@ function scheduleEntryLabel(entry, { short = false } = {}) {
  * @returns {string} HTML string for schedule table
  */
 export function renderScheduleTable(venue) {
-    // Shows running today only (ADR-016). The table has no date of its own, so
-    // an ended show is gone and a not-yet-started one waits for its first night.
-    const schedule = activeEntries(venue?.schedule);
+    // What a date-less view lists (#380 §5): shows running today, a known
+    // ending labelled "Ending on …", and a recently ended show labelled "Ended".
+    // A not-yet-started show waits for its first night (ADR-016).
+    const listed = listedEntries(venue?.schedule);
+    const schedule = listed.map(l => l.entry);
     if (schedule.length === 0) {
         return '<p>No schedule information available.</p>';
     }
@@ -100,7 +103,8 @@ export function renderScheduleTable(venue) {
     const showHostColumn = hasPerShowHosts(venue);
     const showVerifiedColumn = isFreshLens() && schedule.some(entry => entry.lastVerified);
 
-    const rows = schedule.map(entry => {
+    const rows = listed.map(item => {
+        const { entry } = item;
         const formatted = formatScheduleEntry(entry, { showEvery: true });
         const dayLabel = scheduleEntryLabel(entry);
 
@@ -120,7 +124,7 @@ export function renderScheduleTable(venue) {
         // where the table collapses to label/value rows — see components.css.
         return `
             <tr>
-                <td data-label="Day">${dayLabel}${eventLink}</td>
+                <td data-label="Day">${dayLabel}${eventLink}${renderListedState(item)}</td>
                 <td data-label="Time">${formatted.time}</td>
                 ${hostCell}
                 ${verifiedCell}
@@ -175,13 +179,31 @@ export function renderEventLink(entry) {
  * @returns {string} HTML string of <div> elements, or empty string
  */
 export function renderScheduleCompact(schedule) {
-    const live = activeEntries(schedule);   // ADR-016, as renderScheduleTable
-    if (live.length === 0) return '';
-    return live.map(entry => {
-        const { fullText } = formatScheduleEntry(entry, { showEvery: false });
-        const eventLink = renderEventLink(entry);
-        return `<div>${fullText}${eventLink}</div>`;
+    const listed = listedEntries(schedule);   // #380 §5, as renderScheduleTable
+    if (listed.length === 0) return '';
+    return listed.map(item => {
+        const { fullText } = formatScheduleEntry(item.entry, { showEvery: false });
+        const eventLink = renderEventLink(item.entry);
+        return `<div>${fullText}${eventLink}${renderListedState(item)}</div>`;
     }).join('');
+}
+
+/**
+ * The label a date-less view puts on a show with a known ending (#380 §5):
+ * "Ending on Nov 11" (its final show, still ahead or tonight) or "Ended" (in
+ * the listing window). Never "Closed": that word is for one-night closures,
+ * and the venue may well still be open. A running show gets nothing.
+ * @param {{ state: string, finalShow: string|null }} item - From listedEntries
+ * @returns {string} HTML with a leading space, or ''
+ */
+export function renderListedState(item) {
+    if (item?.state === 'ending') {
+        return ` <span class="schedule-state schedule-state--ending">Ending on ${escapeHtml(formatDateMonthDay(item.finalShow))}</span>`;
+    }
+    if (item?.state === 'ended') {
+        return ' <span class="schedule-state schedule-state--ended">Ended</span>';
+    }
+    return '';
 }
 
 /**

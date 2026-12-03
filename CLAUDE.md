@@ -43,7 +43,7 @@
 - Because data arrives by `fetch`, the site must be served over http(s). Opening `index.html` from disk won't work (`fetch` is blocked on `file://`).
 - **There is no second data source.** Supabase was parked by [ADR-009](docs/adr/009-park-supabase.md) — the scaffolding lives in `_deprecated/supabase/`, and `js/config.js`, the `useSupabase` flag, and the CDN bundle are gone. Re-entry trigger is written into that ADR: the moment the directory needs a *write* path.
 - **`data.json` stands in for a database** until it converts to a relational (or more fitting) one. Shape new data so it maps cleanly onto tables: the schema is the column types, `validate-data.js` the constraints (a rule a table would enforce belongs there, not in a view), git the audit log, and `activePeriod` a validity range. See functional spec §11 "`data.json` as a stand-in database"
-- **Time lives at two levels, both `activePeriod`** (ADR-016): a venue's bounds the venue, a schedule entry's bounds that show. `scheduleMatchesDate()` honours the show's window, so date-aware surfaces answer for their date; surfaces with no date (detail table, host section, search, KJ views, generated pages) list shows running today via `activeEntries()`. Nothing announces a coming change — it just happens on its date
+- **Time lives at two levels, both `activePeriod`** (ADR-016): a venue's bounds the venue, a schedule entry's bounds that show. `scheduleMatchesDate()` honours the show's window, so date-aware surfaces answer for their date; surfaces with no date (detail table, map card, host section, KJ views, generated pages) list shows via `listedEntries()` (#380 §5): running today, a known ending labelled "Ending on <final show>", a recent one "Ended" for the calendar's listing window. Nothing announces a coming start — it just happens on its date
 - Service layer abstracts data access (`js/services/venues.js`). It reads whatever `initVenues()` is handed, so the source is swappable — but there is only one source today (ADR-009)
 - Schedule matching logic handles complex recurrence patterns
 - **Three layers, three units (ADR-013):** storage's unit is the **venue**, identity's unit is the **registries**, presentation's unit is the **show** — the derived `{venue, schedule entry}` pair that `getVenueEventsForDate()` emits ("one row per show"). Views group shows; they do not own bespoke pipelines. A recurring named production (Story-Oke) is its host registry entry — "all its shows" is the host lens, not a new entity type
@@ -71,7 +71,7 @@ Daily venues can dominate the calendar and overshadow weekly, bi-weekly, or mont
 The app is designed for someone on their phone asking "where's karaoke tonight?" Quick search, minimal clicks, fast load, no account required.
 
 ### 7. Community-Sourced, Editorially Controlled
-Anyone can submit a venue, but inclusion is curated. The `active` flag allows quiet removal without deleting data. No public archive. One label, by the owner's decision ([ADR-020](docs/adr/020-ended-shows-are-labelled.md)): a show whose **final show** has passed is bannered **"Ended"** on the calendar, on its past nights and for 14 days after (plus always the first missed night), then gone. The final show is derived (#380): the last night it ran on or before its `end`, which is "ended as of", any day. Each card answers for its own night (#378): the nights after a final show still ahead read "Ended" at once, while its own nights read normally until it has passed.
+Anyone can submit a venue, but inclusion is curated. The `active` flag allows quiet removal without deleting data. No public archive. One label, by the owner's decision ([ADR-020](docs/adr/020-ended-shows-are-labelled.md)): a show whose **final show** has passed is bannered **"Ended"** on the calendar, on its past nights and for 14 days after (plus always the first missed night), then gone. The final show is derived (#380): the last night it ran on or before its `end`, which is "ended as of", any day. Each card answers for its own night (#378): the nights after a final show still ahead read "Ended" at once, while its own nights read normally until it has passed. The views with no date (#380 §5) say "Ending on <final show>" before it and "Ended" for the same window after, never "Closed"
 
 ### 8. Intentionally Minimal
 No accounts, favorites, history, social features, or personalization. Every visit starts fresh and equal. Features are only added if they serve the core "find karaoke" use case.
@@ -178,7 +178,7 @@ karaokedirectory/
 ├── schema/
 │   └── venue.schema.json  # Authoritative venue schema (ADR-005)
 │
-├── e2e/                   # Playwright specs (23 files) — run by `npm test`, gated in CI. `data-smoke.spec.js` is the subset a data publish runs
+├── e2e/                   # Playwright specs (25 files) — run by `npm test`, gated in CI. `data-smoke.spec.js` is the subset a data publish runs
 ├── test/                  # node --test unit specs (13 files: 11 listed by name, plus sections and print) — run by `npm run test:unit`
 │   ├── date.test.mjs      # Schedule matching, exclusions, lifespans, date ranges
 │   ├── venues.test.mjs    # venuePasses, search predicates, host hydration
@@ -585,7 +585,7 @@ npm run data:publish      # gates, then open the data PR with auto-merge on (no 
 |---|---|---|
 | `validate:all` | `js/data.json` against `schema/venue.schema.json`, plus cross-row checks and data-quality warnings; CSS load order on all 4 pages | Non-zero exit fails CI. Warnings are informational and do not fail |
 | `test:unit` | `js/utils/date.js`, `js/utils/hosts.js`, and the pure predicates in `js/services/venues.js` | **Pure modules only.** View classes belong to e2e — do not unit test them |
-| `npm test` | Behaviour across all 4 pages, 23 spec files | Starts its own server on **:3456**, so it will not collide with `npm run dev` |
+| `npm test` | Behaviour across all 4 pages, 25 spec files | Starts its own server on **:3456**, so it will not collide with `npm run dev` |
 
 **A data publish does not run the full suite** (#395). When a PR's only changed file is `js/data.json`, the `End-to-end tests` job runs the generated-page build and `e2e/data-smoke.spec.js` (the calendar renders, A to Z holds every active venue, a venue opens, the submit page builds its tags, no page errors) and skips the rest. The job still reports, because branch protection requires it by name. Every other PR and every push to main run everything, and the full suite also runs **nightly** (and on demand) against the live data, because several specs read real data and today's date and can fail with no code change. A spec that must see a particular show **patches it into the fetched data and clears the real ones first**; #393 blocked a valid publish by not doing that.
 

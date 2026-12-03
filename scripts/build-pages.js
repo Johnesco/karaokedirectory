@@ -24,6 +24,16 @@
 
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
+
+// The app's own lifespan rules (#380 §5), loaded rather than mirrored: what a
+// date-less view lists (running, ending, recently ended) depends on the final
+// show, the first missed night and the 14-day window, too much to copy safely.
+// date.js is ESM and this file is CommonJS, so it arrives asynchronously:
+// main() and the tests await `ready` before building anything.
+let dateRules = null;
+const ready = import(pathToFileURL(path.join(__dirname, '..', 'js', 'utils', 'date.js')).href)
+    .then((m) => { dateRules = m; });
 
 const ROOT = path.resolve(__dirname, '..');
 const DATA = path.join(ROOT, 'js', 'data.json');
@@ -183,36 +193,31 @@ function durationOf(startTime, endTime) {
 // ---------------------------------------------------------------- model
 
 /**
- * Whether an ISO date falls inside something's `activePeriod` — a venue's or a
- * schedule entry's. A mirror of `isActiveOn` in js/utils/date.js (ADR-016);
- * ISO dates sort as text.
- */
-function inLifespan(thing, iso) {
-    const p = thing && thing.activePeriod;
-    if (!p) return true;
-    return (!p.start || p.start <= iso) && (!p.end || iso <= p.end);
-}
-
-/**
  * Every (venue, scheduleEntry) pair with its effective host ids.
  * Host resolution mirrors js/utils/render.js resolveHostFor: an entry-level
  * host is a full swap, not a field merge.
  *
- * Only shows running on `today` (ADR-016), the rule every date-less surface in
- * the app follows. A page is a date-less surface fixed at build time: a show
- * that ended is gone, one that has not started is not announced, and a switch
- * appears at the first deploy on or after its date.
+ * The shows a date-less surface lists on `today` (`listedEntries`, #380 §5),
+ * the rule every date-less surface in the app follows: running, ending (with
+ * its final show) or recently ended. A page is a date-less surface fixed at
+ * build time, so "today" is the build date: a show that ended drops off at the
+ * first deploy after its listing window, one that has not started is not
+ * announced, and a switch appears at the first deploy on or after its date.
  */
 function showsOf(data, { today = todayInTz() } = {}) {
+    if (!dateRules) throw new Error('build-pages: await ready before building');
+    const [y, m, d] = today.split('-').map(Number);
+    const currentDate = new Date(y, m - 1, d);
     const out = [];
     for (const venue of data.listings || []) {
         if (venue.active === false) continue;
-        for (const entry of venue.schedule || []) {
-            if (!inLifespan(entry, today)) continue;
+        for (const { entry, state, finalShow } of dateRules.listedEntries(venue.schedule, currentDate)) {
             const host = entry.host || venue.host || null;
             out.push({
                 venue,
                 entry,
+                state,
+                finalShow,
                 kjId: host && host.kjId ? host.kjId : null,
                 companyId: host && host.companyId ? host.companyId : null,
             });
@@ -412,6 +417,8 @@ function eventNodes(shows, data) {
     for (const show of shows) {
         const { venue, entry } = show;
         if (entry.frequency === 'once' && (!entry.date || entry.date < today)) continue;
+        // Listed so a visitor learns it stopped (#380 §5), but no longer an event.
+        if (show.state === 'ended') continue;
 
         const node = {
             '@type': 'MusicEvent',
@@ -488,9 +495,9 @@ function jsonLdScript(node) {
 }
 
 function renderShowRows(shows, { showVenue }) {
-    const rows = sortEntries(shows.map((s) => ({ ...s.entry, __venue: s.venue })))
+    const rows = sortEntries(shows.map((s) => ({ ...s.entry, __venue: s.venue, __show: s })))
         .map((entry) => {
-            const cells = [`<td>${esc(entryLabel(entry))}</td>`];
+            const cells = [`<td>${esc(entryLabel(entry))}${listedState(entry.__show)}</td>`];
             if (showVenue) {
                 cells.push(`<td><a href="/venue/${esc(entry.__venue.id)}/">${esc(entry.__venue.name)}</a></td>`);
             }
@@ -502,6 +509,20 @@ function renderShowRows(shows, { showVenue }) {
         ? '<tr><th>When</th><th>Venue</th><th>Time</th></tr>'
         : '<tr><th>When</th><th>Time</th></tr>';
     return `<table class="schedule-table"><thead>${head}</thead><tbody>${rows.join('')}</tbody></table>`;
+}
+
+/**
+ * The label beside a show with a known ending (#380 §5), as the app's
+ * renderListedState: "Ending on Nov 11" or "Ended". True as of the build date.
+ */
+function listedState(show) {
+    if (show && show.state === 'ending') {
+        return ` <span class="schedule-state schedule-state--ending">Ending on ${esc(dateRules.formatDateMonthDay(show.finalShow))}</span>`;
+    }
+    if (show && show.state === 'ended') {
+        return ' <span class="schedule-state schedule-state--ended">Ended</span>';
+    }
+    return '';
 }
 
 /** Links from this entity to the others it is connected to — the cross-linking ADR-011 enables. */
@@ -627,7 +648,8 @@ function renderSitemap(entities) {
 
 // ---------------------------------------------------------------- main
 
-function main() {
+async function main() {
+    await ready;
     const args = process.argv.slice(2);
     const clean = args.includes('--clean');
     const dryRun = args.includes('--dry-run');
@@ -667,10 +689,12 @@ function main() {
     console.log(`sitemap.xml: ${STATIC_URLS.length + total} urls`);
 }
 
-if (require.main === module) main();
+if (require.main === module) {
+    main().catch((err) => { console.error(err); process.exit(1); });
+}
 
 module.exports = {
-    entitiesOf, showsOf, renderPage, renderSitemap, describe, titleFor,
+    ready, entitiesOf, showsOf, renderPage, renderSitemap, describe, titleFor,
     jsonLd, jsonLdScript, urlFor, esc, clip, sentence,
     // event markup (#164)
     graphFor, eventNodes, scheduleNode, venueNode, eventId,

@@ -226,9 +226,10 @@ describe('renderScheduleTable under the freshness lens (#259)', () => {
   });
 });
 
-describe('show lifespan on date-less surfaces (ADR-016)', () => {
+describe('show lifespan on date-less surfaces (ADR-016, #380 §5)', () => {
   // These surfaces answer for today, so the fixtures are relative to the real
-  // clock: an ended show, a running one, and one still to come.
+  // clock: a show ended yesterday (final show within the last week, so still
+  // listed as Ended), a running one, one still to come, and one long gone.
   const iso = (days) => {
     const d = new Date();
     d.setDate(d.getDate() + days);
@@ -237,24 +238,33 @@ describe('show lifespan on date-less surfaces (ADR-016)', () => {
   const ended = friday({ day: 'Tuesday', host: KJ_A, activePeriod: { end: iso(-1) } });
   const running = friday({ day: 'Thursday' });
   const upcoming = friday({ day: 'Saturday', host: KJ_B, activePeriod: { start: iso(10) } });
+  const longGone = friday({ day: 'Monday', host: KJ_B, activePeriod: { end: iso(-40) } });
+  const ending = friday({ day: 'Wednesday', activePeriod: { end: iso(20) } });
   const venue = { schedule: [ended, running, upcoming] };
 
-  it('the schedule table lists only the show running today', () => {
+  it('the schedule table lists the running show, labels a recent ending, and does not announce what is to come', () => {
     const html = renderScheduleTable(venue);
     assert.match(html, /Thursday/);
-    assert.doesNotMatch(html, /Tuesday/, 'an ended show is gone');
+    assert.match(html, /Tuesday[\s\S]*?<span class="schedule-state schedule-state--ended">Ended<\/span>/, 'a recent ending is listed as Ended');
     assert.doesNotMatch(html, /Saturday/, 'a show still to come is not announced');
   });
 
-  it('the table says there is nothing to list when no show is running', () => {
-    assert.match(renderScheduleTable({ schedule: [ended, upcoming] }), /No schedule information available/);
+  it('a known ending still ahead reads "Ending on" its final show', () => {
+    const html = renderScheduleTable({ schedule: [ending] });
+    assert.match(html, /schedule-state--ending">Ending on [A-Z][a-z]{2} \d{1,2}/);
+    assert.doesNotMatch(renderScheduleTable({ schedule: [running] }), /schedule-state/, 'a running show carries no label');
   });
 
-  it('getVenueHosts drops the hosts of shows not running on the reference date', () => {
-    assert.deepEqual(getVenueHosts(venue), []);
+  it('the table says there is nothing to list when nothing is running or recently ended', () => {
+    assert.match(renderScheduleTable({ schedule: [longGone, upcoming] }), /No schedule information available/);
+  });
+
+  it('getVenueHosts keeps the hosts of listed shows and drops the rest', () => {
+    assert.deepEqual(getVenueHosts(venue).map((h) => h.host), [KJ_A], 'a recently ended show is still listed');
+    assert.deepEqual(getVenueHosts({ schedule: [longGone, running, upcoming] }), []);
     const later = new Date();
     later.setDate(later.getDate() + 11);
-    assert.deepEqual(getVenueHosts(venue, later).map((h) => h.host), [KJ_B]);
+    assert.ok(getVenueHosts(venue, later).map((h) => h.host).includes(KJ_B), 'a show that has started is listed');
   });
 
   it('the "Also" list reads other shows as of the card\'s own date', () => {
