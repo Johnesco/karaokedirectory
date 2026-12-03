@@ -566,16 +566,26 @@ export function getVenueExclusionForDate(venue, date) {
 }
 
 /**
- * Collect a venue's exclusion dates strictly after today, within `days` from
- * today, de-duplicated across schedule entries and sorted chronologically.
- * Today is excluded — a closure today is surfaced separately as a "Closed today"
- * notice (see getVenueExclusionForDate), so it shouldn't repeat in this list.
+ * How far ahead "Upcoming closures" looks (#380 §6, owner): 30 days, the
+ * site's other window, and like the others day 30 itself is outside.
+ */
+export const UPCOMING_CLOSURE_DAYS = 30;
+
+/**
+ * Collect a venue's exclusion dates strictly after the current date and less
+ * than `days` ahead of it, de-duplicated across schedule entries and sorted
+ * chronologically. Today is left out — a closure today is surfaced separately
+ * as a "Closed today" notice (see getVenueExclusionForDate), so it shouldn't
+ * repeat in this list. Only a night the show would actually run counts
+ * (#380 §6): a closure on a night it does not run, or after its final show,
+ * closes nothing and is never listed.
  * @param {Object} venue - Venue object (needs .schedule)
- * @param {number} [days=60] - Look-ahead window in days
+ * @param {number} [days=UPCOMING_CLOSURE_DAYS] - Look-ahead window in days
+ * @param {Date} [currentDate] - The current date (defaults to today)
  * @returns {Array<{date: string, reason: string|null}>}
  */
-export function getUpcomingExclusions(venue, days = 60) {
-    const today = new Date();
+export function getUpcomingExclusions(venue, days = UPCOMING_CLOSURE_DAYS, currentDate = startOfToday()) {
+    const today = new Date(currentDate);
     today.setHours(0, 0, 0, 0);
     const horizon = new Date(today);
     horizon.setDate(horizon.getDate() + days);
@@ -587,10 +597,10 @@ export function getUpcomingExclusions(venue, days = 60) {
             const dateStr = ex?.date;
             if (!dateStr || seen.has(dateStr)) continue;
             const d = parseLocalDate(dateStr);
-            // Outside the show's lifespan the exclusion can never apply
-            // (ADR-016) — the show is not running that night anyway.
-            if (!isActiveOn(entry, d)) continue;
-            if (d > today && d <= horizon) {
+            // A night the show would not run anyway closes nothing: off its
+            // pattern, outside its lifespan (ADR-016), after its final show.
+            if (!scheduleMatchesDate(entry, d)) continue;
+            if (d > today && d < horizon) {
                 seen.add(dateStr);
                 upcoming.push({ date: dateStr, reason: ex.reason || null });
             }

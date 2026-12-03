@@ -219,14 +219,15 @@ export function renderActivePeriod(activePeriod) {
 }
 
 /**
- * Render an "Upcoming closures" line listing a venue's exclusion dates within
- * the next 60 days (e.g. "Dec 25 (Christmas), Dec 26 (Repairs)"). Returns an
- * empty string when there are none.
+ * Render an "Upcoming closures" line listing a venue's closures within the
+ * next 30 days (`UPCOMING_CLOSURE_DAYS`, #380 §6; e.g. "Dec 25 (Christmas),
+ * Dec 26 (Repairs)"). Shared by the detail view and the map's compact card.
+ * Returns an empty string when there are none.
  * @param {Object} venue - Venue object (needs .schedule)
  * @returns {string} HTML string or empty
  */
 export function renderUpcomingClosures(venue) {
-    const upcoming = getUpcomingExclusions(venue, 60);
+    const upcoming = getUpcomingExclusions(venue);
     if (!upcoming.length) return '';
 
     const list = upcoming.map(ex => {
