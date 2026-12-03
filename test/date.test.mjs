@@ -24,6 +24,10 @@ import {
   isEndedNight,
   isEndedOn,
   ENDED_GRACE_DAYS,
+  PRUNE_AFTER_DAYS,
+  finalShow,
+  firstMissedNight,
+  pruneDueFrom,
   getScheduleExclusion,
   getVenueExclusionForDate,
   isPastOnceEvent,
@@ -586,7 +590,7 @@ describe('show lifespan — activePeriod on a schedule entry (ADR-016)', () => {
     assert.equal(isActiveOn(venue, new Date(2026, 8, 1)), false);
   });
 
-  it('a show stops matching after its end — the last night still runs', () => {
+  it('a show stops matching after its end — the end date itself still runs', () => {
     const e = friday({ end: '2026-01-16' });
     assert.equal(scheduleMatchesDate(e, JAN(9)), true);
     assert.equal(scheduleMatchesDate(e, JAN(16)), true);
@@ -657,32 +661,43 @@ describe('show lifespan — activePeriod on a schedule entry (ADR-016)', () => {
   });
 });
 
-describe('ended shows — hasEnded / isEndedNight / isEndedOn (#373, #378)', () => {
-    // Wildflower's shape: every Thursday, last night Thu Oct 29 2026.
+describe('ended shows — counted from the final show (#373, #378, #380)', () => {
+    // Wildflower's shape: every Thursday, ended as of Thu Oct 29 2026 — a show
+    // night, so the final show is the end itself.
     const TODAY = new Date(2026, 10, 5); // Thu Nov 5
     const thu = { frequency: 'every', day: 'Thursday', startTime: '19:00', activePeriod: { end: '2026-10-29' } };
 
-    it('a show past its last night has ended', () => {
+    it('an end on a show night: that night is the final show', () => {
+        assert.equal(finalShow(thu, [thu]), '2026-10-29');
+    });
+    it('an end on another day: the final show is the last night it ran before it', () => {
+        // Alcove's shape: a Tuesday show, ended as of Thu Nov 5.
+        const tue = { frequency: 'every', day: 'Tuesday', activePeriod: { end: '2026-11-05' } };
+        assert.equal(finalShow(tue, [tue]), '2026-11-03');
+    });
+    it('a show past its final show has ended', () => {
         assert.equal(hasEnded(thu, [thu], TODAY), true);
     });
-    it('it has ended on its last night itself (#378), not before', () => {
-        assert.equal(hasEnded(thu, [thu], new Date(2026, 9, 29)), true);
-        assert.equal(hasEnded(thu, [thu], new Date(2026, 9, 28)), false);
+    it('a final show tonight still reads normally; it has ended from the next day (#380 rule 2)', () => {
+        assert.equal(hasEnded(thu, [thu], new Date(2026, 9, 29)), false);
+        assert.equal(hasEnded(thu, [thu], new Date(2026, 9, 30)), true);
         assert.equal(hasEnded(thu, [thu], new Date(2026, 9, 1)), false);
     });
     it('no end, or a one-time event, never ends this way', () => {
         assert.equal(hasEnded({ frequency: 'every', day: 'Thursday' }, [], TODAY), false);
         assert.equal(hasEnded({ frequency: 'once', date: '2026-10-01' }, [], TODAY), false);
+        assert.equal(finalShow({ frequency: 'once', date: '2026-10-01' }, []), null);
     });
     it('the old half of a Split has not ended: a successor starts the day after', () => {
         const next = { frequency: 'every', day: 'Friday', activePeriod: { start: '2026-10-30' } };
+        assert.equal(finalShow(thu, [thu, next]), null);
         assert.equal(hasEnded(thu, [thu, next], TODAY), false);
         assert.equal(isEndedNight(thu, [thu, next], new Date(2026, 10, 5)), false);
         assert.equal(isEndedOn(thu, [thu, next], new Date(2026, 9, 22), TODAY), false);
         const later = { frequency: 'every', day: 'Friday', activePeriod: { start: '2026-11-15' } };
         assert.equal(hasEnded(thu, [thu, later], TODAY), true);
     });
-    it('appears on its nights for ENDED_GRACE_DAYS after the last one, and not after', () => {
+    it('appears on its nights for ENDED_GRACE_DAYS after the final show, and not after', () => {
         assert.equal(ENDED_GRACE_DAYS, 14);
         assert.equal(isEndedNight(thu, [thu], new Date(2026, 10, 5)), true);  // +7
         assert.equal(isEndedNight(thu, [thu], new Date(2026, 10, 12)), true); // +14
@@ -695,27 +710,83 @@ describe('ended shows — hasEnded / isEndedNight / isEndedOn (#373, #378)', () 
         assert.equal(scheduleMatchesDate(thu, new Date(2026, 10, 5)), false);
     });
 
-    // Alcove's shape (#378): Tue/Wed shows, last night entered as Thu Nov 5.
+    // Alcove's shape (#378): Tue shows, ended as of Thu Nov 5 → final show Tue Nov 3.
     const tue = { frequency: 'every', day: 'Tuesday', activePeriod: { end: '2026-11-05' } };
-    it('a last night still ahead: the nights after it read Ended at once', () => {
-        const before = new Date(2026, 10, 2); // Mon Nov 2
-        assert.equal(isEndedOn(tue, [tue], new Date(2026, 10, 10), before), true);  // +5
-        assert.equal(isEndedOn(tue, [tue], new Date(2026, 10, 17), before), true);  // +12
-        assert.equal(isEndedOn(tue, [tue], new Date(2026, 10, 24), before), false); // +19, past the grace
+    it('the grace counts from the final show, not the end', () => {
+        assert.equal(isEndedNight(tue, [tue], new Date(2026, 10, 10)), true);  // final +7
+        assert.equal(isEndedNight(tue, [tue], new Date(2026, 10, 17)), true);  // final +14
+        assert.equal(isEndedNight(tue, [tue], new Date(2026, 10, 24)), false); // final +21
     });
-    it('a last night still ahead: its own nights read normally', () => {
+    it('an end still ahead: the nights after the final show read Ended at once', () => {
+        const before = new Date(2026, 10, 2); // Mon Nov 2
+        assert.equal(isEndedOn(tue, [tue], new Date(2026, 10, 10), before), true);
+        assert.equal(isEndedOn(tue, [tue], new Date(2026, 10, 24), before), false); // past the grace
+    });
+    it('an end still ahead: its own nights read normally, the final show included', () => {
         const before = new Date(2026, 10, 2);
         assert.equal(isEndedOn(tue, [tue], new Date(2026, 9, 27), before), false);
         assert.equal(isEndedOn(tue, [tue], new Date(2026, 10, 3), before), false);
+        assert.equal(isEndedOn(tue, [tue], new Date(2026, 10, 3), new Date(2026, 10, 3)), false); // tonight
     });
-    it('once the last night arrives, every card reads Ended, the past included', () => {
-        assert.equal(isEndedOn(tue, [tue], new Date(2026, 9, 27), TODAY), true);
-        assert.equal(isEndedOn(tue, [tue], new Date(2026, 10, 3), TODAY), true);
-        assert.equal(isEndedOn(tue, [tue], new Date(2026, 10, 10), TODAY), true);
+    it('once the current date is past the final show, every card reads Ended, the past included', () => {
+        const wed = new Date(2026, 10, 4); // the day after the final show, before the end
+        assert.equal(isEndedOn(tue, [tue], new Date(2026, 9, 27), wed), true);
+        assert.equal(isEndedOn(tue, [tue], new Date(2026, 10, 3), wed), true);
+        assert.equal(isEndedOn(tue, [tue], new Date(2026, 10, 10), wed), true);
     });
     it('a show with no end never reads Ended', () => {
         const open = { frequency: 'every', day: 'Tuesday' };
         assert.equal(isEndedOn(open, [open], new Date(2026, 10, 10), TODAY), false);
+    });
+
+    it('a monthly show still gets one Ended card: the first missed night, past the 14 days', () => {
+        // First Friday, ended as of Thu Nov 5 → final show Fri Oct 2; the next
+        // first Friday, Nov 6, is 35 days on and still reads Ended. Dec 4 does not.
+        const monthly = { frequency: 'first', day: 'Friday', activePeriod: { end: '2026-11-05' } };
+        assert.equal(finalShow(monthly, [monthly]), '2026-10-02');
+        assert.equal(firstMissedNight(monthly, '2026-10-02'), '2026-11-06');
+        assert.equal(isEndedNight(monthly, [monthly], new Date(2026, 10, 6)), true);
+        assert.equal(isEndedNight(monthly, [monthly], new Date(2026, 11, 4)), false);
+    });
+    it('an ending entered late goes quiet: its grace is already in the past', () => {
+        // Ended as of Sep 30 (final show Thu Sep 24), entered in December.
+        const late = { frequency: 'every', day: 'Thursday', activePeriod: { end: '2026-09-30' } };
+        const dec3 = new Date(2026, 11, 3);
+        assert.equal(finalShow(late, [late]), '2026-09-24');
+        assert.equal(isEndedOn(late, [late], new Date(2026, 11, 10), dec3), false);
+        assert.equal(isEndedNight(late, [late], new Date(2026, 9, 1)), true); // a past card, still labelled
+    });
+    it('a night off on the end date: the final show is the night it last ran before it', () => {
+        const xmas = {
+            frequency: 'every', day: 'Thursday',
+            activePeriod: { end: '2026-12-24' },
+            exclusions: [{ date: '2026-12-24', reason: 'Holiday' }],
+        };
+        assert.equal(finalShow(xmas, [xmas]), '2026-12-17');
+        assert.equal(isEndedOn(xmas, [xmas], new Date(2026, 11, 24), new Date(2026, 11, 20)), true);
+        assert.equal(isEndedOn(xmas, [xmas], new Date(2026, 11, 17), new Date(2026, 11, 17)), false);
+    });
+    it('an end before the show ever ran falls back to the end itself', () => {
+        const never = { frequency: 'every', day: 'Monday', activePeriod: { start: '2026-11-03', end: '2026-11-05' } };
+        assert.equal(finalShow(never, [never]), '2026-11-05');
+    });
+});
+
+describe('pruneDueFrom — the To prune timer (ADR-016 §5, #380)', () => {
+    it('counts from the final show, not the end', () => {
+        assert.equal(PRUNE_AFTER_DAYS, 30);
+        const tue = { frequency: 'every', day: 'Tuesday', activePeriod: { end: '2026-11-05' } };
+        assert.equal(pruneDueFrom(tue), '2026-11-03');
+    });
+    it('the old half of a Split counts from the last night it ran too', () => {
+        const old = { frequency: 'every', day: 'Tuesday', activePeriod: { end: '2026-11-05' } };
+        const next = { frequency: 'every', day: 'Wednesday', activePeriod: { start: '2026-11-06' } };
+        assert.equal(finalShow(old, [old, next]), null);
+        assert.equal(pruneDueFrom(old), '2026-11-03');
+    });
+    it('a one-time event counts from its date; a show with no end has none', () => {
+        assert.equal(pruneDueFrom({ frequency: 'once', date: '2026-10-01' }), '2026-10-01');
+        assert.equal(pruneDueFrom({ frequency: 'every', day: 'Monday' }), null);
     });
 });
 

@@ -48,7 +48,7 @@ describe('validate-data: created', () => {
     it('fails a malformed created', () => {
         assert.equal(validate((_, { entry }) => { entry.created = '10/02/2026'; }).code, 1);
     });
-    it('warns when a show was created after its last night', () => {
+    it('warns when a show was created after its end', () => {
         const r = validate((_, { entry }) => { entry.created = '2026-10-02'; entry.activePeriod = { end: '2026-10-01' }; });
         assert.equal(r.code, 0, r.out);
         assert.match(r.out, /was created 2026-10-02, after its activePeriod ends 2026-10-01/);
@@ -141,5 +141,47 @@ describe('validate-data: one verification clock (#330)', () => {
         assert.ok(ago(inside) < 30 && ago(outside) >= 30);
         assert.doesNotMatch(r1.out.split('\n').filter(l => l.includes(iso(inside))).join('\n'), STALE);
         assert.match(r2.out, STALE);
+    });
+});
+
+describe('validate-data: due for removal counts from the final show (#380)', () => {
+    const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const daysAgo = (n) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return d; };
+    const DUE = /days after its final show/;
+
+    it('mirrors PRUNE_AFTER_DAYS from js/utils/date.js', async () => {
+        const { PRUNE_AFTER_DAYS } = await import('../js/utils/date.js');
+        const m = readFileSync(SCRIPT, 'utf8').match(/const STALE_ONCE_DAYS = (\d+);/);
+        assert.ok(m, 'STALE_ONCE_DAYS not found in validate-data.js');
+        assert.equal(Number(m[1]), PRUNE_AFTER_DAYS);
+    });
+
+    it('an end 28 days back is due when the final show was 34 days back', () => {
+        // The show runs on the weekday 34 days ago; "ended as of" 28 days ago,
+        // a day it does not run. Counting from the end it is not yet due;
+        // counting from the final show it is.
+        const end = daysAgo(28), final = daysAgo(34);
+        const r = validate((_, { venue, entry }) => {
+            entry.day = WEEKDAYS[final.getDay()];
+            entry.activePeriod = { end: iso(end) };
+            delete entry.exclusions; delete entry.lastVerified; delete entry.created; delete entry.changed;
+            venue.schedule = [entry];
+        });
+        assert.equal(r.code, 0, r.out);
+        assert.match(r.out, new RegExp(`ended as of ${iso(end)} \\(final show ${iso(final)}\\)`));
+        assert.match(r.out, DUE);
+    });
+
+    it('a final show 20 days back is not due yet', () => {
+        const end = daysAgo(20);
+        const r = validate((_, { venue, entry }) => {
+            entry.day = WEEKDAYS[end.getDay()];
+            entry.activePeriod = { end: iso(end) };
+            delete entry.exclusions; delete entry.lastVerified; delete entry.created; delete entry.changed;
+            venue.schedule = [entry];
+        });
+        assert.equal(r.code, 0, r.out);
+        assert.doesNotMatch(r.out.split('\n').filter(l => l.includes(iso(end))).join('\n'), DUE);
     });
 });

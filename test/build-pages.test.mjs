@@ -55,7 +55,7 @@ describe('showsOf', () => {
       }],
     };
     const days = (today) => showsOf(fixture, { today }).map((s) => s.entry.day || s.entry.date);
-    assert.deepEqual(days('2026-10-14'), ['Tuesday', '2026-11-01'], 'the last night is still a running night');
+    assert.deepEqual(days('2026-10-14'), ['Tuesday', '2026-11-01'], 'the end date is still a running night');
     assert.deepEqual(days('2026-10-15'), ['Thursday', '2026-11-01'], 'the switch lands at the first build on its date');
   });
 });
