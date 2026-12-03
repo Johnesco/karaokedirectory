@@ -152,8 +152,10 @@ describe('venueHasShowInRange — the map date filter (#215)', () => {
     assert.equal(venueHasShowInRange(venue(), null, null), true);
   });
 
-  it('open-ended: a recurring show that ended before the span drops off (ADR-016)', () => {
-    const ended = venue({ schedule: [{ frequency: 'every', day: 'Friday', activePeriod: { end: '2026-01-02' } }] });
+  it('open-ended: a recurring show that ended before the span drops off once its listing window has passed (ADR-016, #380 §5)', () => {
+    const ended = venue({ schedule: [{ frequency: 'every', day: 'Friday', activePeriod: { end: '2025-12-05' } }] });
+    const recentlyEnded = venue({ schedule: [{ frequency: 'every', day: 'Friday', activePeriod: { end: '2026-01-02' } }] });
+    assert.equal(venueHasShowInRange(recentlyEnded, JAN(4), null), true, 'still listed as Ended, so still on the map (All)');
     const endsLater = venue({ schedule: [{ frequency: 'every', day: 'Friday', activePeriod: { end: '2026-01-30' } }] });
     const startsLater = venue({ schedule: [{ frequency: 'every', day: 'Friday', activePeriod: { start: '2026-03-06' } }] });
     assert.equal(venueHasShowInRange(ended, JAN(4), null), false);

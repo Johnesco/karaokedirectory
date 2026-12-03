@@ -1,6 +1,6 @@
 # ADR-016: A show's lifespan, recorded as it becomes known
 
-**Status:** Accepted. §4 amended by [ADR-020](020-ended-shows-are-labelled.md): an ended show is labelled "Ended" on the calendar. §5 amended by #380 (2026-12-03): the 30 days count from the final show
+**Status:** Accepted. §4 amended by [ADR-020](020-ended-shows-are-labelled.md): an ended show is labelled "Ended" on the calendar. §4 and §5 amended by #380 (2026-12-03): the views with no date list a known ending ("Ending on") and a recent one ("Ended") through `listedEntries()`, and the 30 days count from the final show
 **Date:** 2026-09-26
 **Tickets:** #288
 **Related:** [ADR-013](013-show-centric-presentation.md) (the show is the unit of presentation) · [ADR-015](015-one-confirmation-per-show-date.md) (a date means the night it is about) · #169 (the 30-day grace for spent one-time events)
@@ -86,6 +86,12 @@ dropped spent one-time events (the map card, the "Also" line) still do so with
 `isPastOnceEvent()`, and the others are unchanged for them. A future recurring
 row is hidden because "Every Thursday" with no date reads as *now*, and
 labelling it would be the announcement this decision declines.
+
+(#380 §5, 2026-12-03: an *ending* is now labelled on these surfaces.
+`listedEntries()` replaces `activeEntries()` there: a known ending reads
+"Ending on <final show>" and a recent one "Ended" for the calendar's listing
+window, then it is gone; see ADR-020 §6. A start is still not announced.
+`activeEntries()` remains the running-only rule for the "Also" line.)
 
 **5. Ended entries are removed 30 days after their final show — flagged,
 then removed on the curator's say-so.** (#380: counted from the final show, the

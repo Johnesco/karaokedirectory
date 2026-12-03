@@ -27,10 +27,10 @@ import { renderFreshness } from '../utils/freshness.js';
 import {
     formatScheduleEntry,
     parseLocalDate,
-    activeEntries,
+    listedEntries,
     WEEKDAYS
 } from '../utils/date.js';
-import { resolveHostFor, getVenueHosts } from '../utils/render.js';
+import { resolveHostFor, getVenueHosts, renderListedState } from '../utils/render.js';
 
 export class KJDossierView extends Component {
     init() {
@@ -125,8 +125,8 @@ export class KJDossierView extends Component {
             .filter(v => venuePasses(v))
             .filter(v => !hasNamedHost(v))
             .map(v => {
-                // Shows running today only — ADR-016, as the detail table.
-                const recurring = activeEntries(v.schedule)
+                // What a date-less view lists (#380 §5), as the detail table.
+                const recurring = listedEntries(v.schedule).map(l => l.entry)
                     .filter(e => e.frequency !== 'once')
                     .sort((a, b) => {
                         const aIdx = WEEKDAYS.indexOf(a.day?.toLowerCase());
@@ -168,10 +168,10 @@ export class KJDossierView extends Component {
             .map(v => {
                 // Same predicate the venue filter uses. Substring-matching here
                 // separately meant a dossier reached by registry id matched the
-                // venue but none of its shows (#124 Phase 5). Shows running
-                // today only (ADR-016): an ended show drops off the dossier and
-                // one that has not started is not announced.
-                const kjEntries = activeEntries(v.schedule).filter(e =>
+                // venue but none of its shows (#124 Phase 5). What a date-less
+                // view lists (#380 §5): an ending or recently ended show stays,
+                // labelled; one that has not started is not announced.
+                const kjEntries = listedEntries(v.schedule).map(l => l.entry).filter(e =>
                     hostMatches(resolveHostFor(v, e), kjName)
                 );
 
@@ -211,7 +211,7 @@ export class KJDossierView extends Component {
                     ` : ''}
                 </header>
                 <ul class="kj-dossier__shows">
-                    ${recurring.map(e => this.renderRecurring(e)).join('')}
+                    ${recurring.map(e => this.renderRecurring(e, venue)).join('')}
                     ${oneTimes.map(e => this.renderOneTime(e)).join('')}
                 </ul>
             </article>
@@ -221,15 +221,16 @@ export class KJDossierView extends Component {
     // Both renderers end with the freshness lens line (#259): this page's
     // stated job is "verify your listings", so it is where a KJ would look
     // for when each show was last confirmed. Empty unless ?fresh=1.
-    renderRecurring(entry) {
+    renderRecurring(entry, venue) {
         const { day, frequencyPrefix, time } = formatScheduleEntry(entry);
+        const item = listedEntries(venue?.schedule).find(l => l.entry === entry);
         return `
             <li class="kj-dossier__show kj-dossier__show--recurring">
                 <span class="kj-dossier__show-when">
                     <i class="fa-regular fa-calendar"></i>
                     ${escapeHtml(frequencyPrefix)}${escapeHtml(day)}
                 </span>
-                <span class="kj-dossier__show-time">${escapeHtml(time)}</span>
+                <span class="kj-dossier__show-time">${escapeHtml(time)}</span>${renderListedState(item)}
                 ${renderFreshness(entry, { block: 'kj-dossier' })}
             </li>
         `;

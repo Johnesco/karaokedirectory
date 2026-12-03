@@ -28,6 +28,7 @@ import {
   finalShow,
   firstMissedNight,
   pruneDueFrom,
+  listedEntries,
   getScheduleExclusion,
   getVenueExclusionForDate,
   isPastOnceEvent,
@@ -787,6 +788,41 @@ describe('pruneDueFrom — the To prune timer (ADR-016 §5, #380)', () => {
     it('a one-time event counts from its date; a show with no end has none', () => {
         assert.equal(pruneDueFrom({ frequency: 'once', date: '2026-10-01' }), '2026-10-01');
         assert.equal(pruneDueFrom({ frequency: 'every', day: 'Monday' }), null);
+    });
+});
+
+describe('listedEntries — what a view with no card date lists (#380 §5)', () => {
+    const D = (s) => parseLocalDate(s);
+    const states = (schedule, day) => listedEntries(schedule, D(day)).map((l) => [l.entry.day ?? l.entry.date, l.state, l.finalShow]);
+    const tue = { frequency: 'every', day: 'Tuesday', activePeriod: { end: '2026-11-05' } };
+
+    it('a known ending reads ending up to and on its final show, then ended', () => {
+        assert.deepEqual(states([tue], '2026-11-02'), [['Tuesday', 'ending', '2026-11-03']]);
+        assert.deepEqual(states([tue], '2026-11-03'), [['Tuesday', 'ending', '2026-11-03']], 'the final show itself still reads normally');
+        assert.deepEqual(states([tue], '2026-11-04'), [['Tuesday', 'ended', '2026-11-03']]);
+    });
+    it('an ended show is listed for 14 days after its final show, then dropped', () => {
+        assert.deepEqual(states([tue], '2026-11-17'), [['Tuesday', 'ended', '2026-11-03']]);
+        assert.deepEqual(states([tue], '2026-11-18'), []);
+    });
+    it('a monthly show is listed until its first missed night', () => {
+        const monthly = { frequency: 'first', day: 'Tuesday', activePeriod: { end: '2026-11-05' } };
+        assert.deepEqual(states([monthly], '2026-12-01'), [['Tuesday', 'ended', '2026-11-03']]);
+        assert.deepEqual(states([monthly], '2026-12-02'), []);
+    });
+    it('a running show carries no state; one not started is not announced', () => {
+        const running = { frequency: 'every', day: 'Monday' };
+        const later = { frequency: 'every', day: 'Friday', activePeriod: { start: '2026-11-20' } };
+        assert.deepEqual(states([running, later], '2026-11-04'), [['Monday', 'running', null]]);
+    });
+    it('the old half of a Split is running until its end and never labelled', () => {
+        const old = { frequency: 'every', day: 'Tuesday', activePeriod: { end: '2026-11-05' } };
+        const next = { frequency: 'every', day: 'Wednesday', activePeriod: { start: '2026-11-06' } };
+        assert.deepEqual(states([old, next], '2026-11-02'), [['Tuesday', 'running', null]]);
+        assert.deepEqual(states([old, next], '2026-11-06'), [['Wednesday', 'running', null]]);
+    });
+    it('a one-time entry passes as running', () => {
+        assert.deepEqual(states([{ frequency: 'once', date: '2026-10-01' }], '2026-11-04'), [['2026-10-01', 'running', null]]);
     });
 });
 
