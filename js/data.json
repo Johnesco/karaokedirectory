@@ -2404,6 +2404,10 @@
             {
               "date": "2026-06-12",
               "reason": "Private event"
+            },
+            {
+              "date": "2026-12-25",
+              "reason": "Holiday"
             }
           ],
           "changed": "2026-11-23",
