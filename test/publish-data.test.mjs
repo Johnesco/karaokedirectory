@@ -46,8 +46,8 @@ describe('summarizeDiff (#334 groups)', () => {
     const sum = summarizeDiff(before, after);
     assert.equal(sum.changed.length, 1);
     assert.match(sum.changed[0], /Hudson Tavern, Every Friday 9 PM — Every Friday → Every Thursday from Nov 6/);
-    // The old show's new last night is real, so it is listed as an ending too.
-    assert.deepEqual(sum.ended, ['Hudson Tavern, Every Friday 9 PM — last night Nov 5']);
+    // The old show's new end is real, so it is listed as an ending too.
+    assert.deepEqual(sum.ended, ['Hudson Tavern, Every Friday 9 PM — ended as of Nov 5']);
     assert.deepEqual(sum.added, []);
     assert.deepEqual(sum.removed, []);
   });
@@ -81,7 +81,9 @@ describe('summarizeDiff (#334 groups)', () => {
     const before = data(venue('a', { name: 'Alpha' }));
     const after = data(venue('a', { name: 'Alpha', schedule: [show({ activePeriod: { end: '2026-12-30' } })] }));
     const sum = summarizeDiff(before, after);
-    assert.deepEqual(sum.ended, ['Alpha, Every Friday 9 PM — last night Dec 30']);
+    // "ended as of", not "last night" (#474): the end may be any day, and
+    // Dec 30 2026 is a Wednesday, a night this Friday show never ran.
+    assert.deepEqual(sum.ended, ['Alpha, Every Friday 9 PM — ended as of Dec 30']);
     assert.deepEqual(sum.edited, []);
   });
 

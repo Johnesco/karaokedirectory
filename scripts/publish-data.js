@@ -206,7 +206,10 @@ function addDays(iso, n) {
  *   changed    a correction (`changed` moved) or a change on a date (a new
  *              entry carrying `changed`, usually a Split)
  *   added      a new venue, or a new show
- *   ended      a show given a last night (activePeriod.end)
+ *   ended      a show given an end (activePeriod.end), worded "ended as of":
+ *              the curator enters any day, often the day the owner found out
+ *              (#383), so the summary never asserts it was a night the show
+ *              ran (#474). Deriving a final show from it is #380, not yet built
  *   removed    a venue or show taken out (pruned)
  *   edited     anything else: venue facts, nights off, placements, links
  * One show can appear in two groups (confirmed AND ended, say). Pure, so it is
@@ -232,7 +235,7 @@ function summarizeDiff(before, after) {
             const label = `${name}, ${showName(bs)}`;
             if ((as.lastVerified || '') > (bs.lastVerified || '')) sum.confirmed.push(`${label} \u2192 ${shortDate(as.lastVerified)}`);
             const endA = (as.activePeriod || {}).end, endB = (bs.activePeriod || {}).end;
-            if (endA && endA !== endB) sum.ended.push(`${name}, ${showName(bs)} \u2014 last night ${shortDate(endA)}`);
+            if (endA && endA !== endB) sum.ended.push(`${name}, ${showName(bs)} \u2014 ended as of ${shortDate(endA)}`);
             if (as.changed && as.changed !== bs.changed) {
                 const what = describeShowChange(bs, as, after);
                 sum.changed.push(`${name}, ${showName(bs)}${what ? ` \u2014 ${what}` : ' \u2014 corrected'}`);
