@@ -2404,6 +2404,10 @@
             {
               "date": "2026-06-12",
               "reason": "Private event"
+            },
+            {
+              "date": "2026-12-25",
+              "reason": "Holiday"
             }
           ],
           "changed": "2026-11-23",
@@ -3891,11 +3895,11 @@
     },
     {
       "id": "wahoos",
-      "name": "Wahoos",
+      "name": "Wahoo's Fish Tacos Southshore",
       "created": "2026-11-23",
       "dedicated": false,
       "address": {
-        "street": "1333 Shore District Dr",
+        "street": "1330 Shore District Dr #100",
         "city": "Austin",
         "state": "TX",
         "zip": "78741"
@@ -3907,19 +3911,27 @@
           "startTime": "19:00",
           "endTime": "22:00",
           "host": {
+            "kjId": "kj-stephanie",
             "companyId": "starling-karaoke"
           },
           "activePeriod": {
             "start": "2026-12-02"
           },
           "created": "2026-11-23",
+          "changed": "2026-12-03",
           "lastVerified": "2026-12-02"
         }
       ],
+      "socials": {
+        "instagram": "https://www.instagram.com/wahoosatx_southshore/"
+      },
       "coordinates": {
-        "lat": 30.2429601,
-        "lng": -97.7273263
-      }
+        "lat": 30.243734,
+        "lng": -97.726581
+      },
+      "tags": [
+        "restaurant"
+      ]
     },
     {
       "id": "lulus",
