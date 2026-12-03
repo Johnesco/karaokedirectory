@@ -178,7 +178,7 @@ karaokedirectory/
 ├── schema/
 │   └── venue.schema.json  # Authoritative venue schema (ADR-005)
 │
-├── e2e/                   # Playwright specs (26 files) — run by `npm test`, gated in CI. `data-smoke.spec.js` is the subset a data publish runs
+├── e2e/                   # Playwright specs (27 files) — run by `npm test`, gated in CI. `data-smoke.spec.js` is the subset a data publish runs
 ├── test/                  # node --test unit specs (13 files: 11 listed by name, plus sections and print) — run by `npm run test:unit`
 │   ├── date.test.mjs      # Schedule matching, exclusions, lifespans, date ranges
 │   ├── venues.test.mjs    # venuePasses, search predicates, host hydration
@@ -421,8 +421,8 @@ Tags are rendered as color-coded badges in VenueCard, VenueModal and MapView usi
 
 ### Search Feature
 - Navigation updates `searchQuery` state; **WeeklyView and AlphabeticalView** subscribe to that key. MapView does not — the map filters by time (#217). State is the only change channel — never `setState` and then `emit` the same change (#157)
-- `venues.js` → `venueMatchesSearch()` matches: venue name, city, venue-level host name/affiliation, per-show host name/affiliation, and tags (ID + label)
-- It does **not** match event names. This file claimed otherwise for months; `venueMatchesSearch` never reads `entry.eventName`. Adding it is a one-line change tracked on #37 — until that lands, the omission is the truth
+- **Search is per show** (#380 §7). `venues.js` → `showMatchesSearch(venue, entry, query)` matches the venue's name, city, tags (ID + label) and "dedicated", which hold for every show there, or **that show's** host name/affiliation (`resolveHostFor`, the full swap). The calendar filters each show with it in `getVenueEventsForDate()`, so a KJ search lists only that KJ's nights. The A–Z list uses `venueMatchesSearch()`: a venue fact, or a show it lists (`listedEntries`) with a matching host
+- It does **not** match event names. This file claimed otherwise for months; neither function reads `entry.eventName`. Adding it is a one-line change tracked on #37 — until that lands, the omission is the truth
 - Empty results collapse day cards to header-only (`.day-card--empty`)
 
 ### URL Query Params
@@ -585,7 +585,7 @@ npm run data:publish      # gates, then open the data PR with auto-merge on (no 
 |---|---|---|
 | `validate:all` | `js/data.json` against `schema/venue.schema.json`, plus cross-row checks and data-quality warnings; CSS load order on all 4 pages | Non-zero exit fails CI. Warnings are informational and do not fail |
 | `test:unit` | `js/utils/date.js`, `js/utils/hosts.js`, and the pure predicates in `js/services/venues.js` | **Pure modules only.** View classes belong to e2e — do not unit test them |
-| `npm test` | Behaviour across all 4 pages, 26 spec files | Starts its own server on **:3456**, so it will not collide with `npm run dev` |
+| `npm test` | Behaviour across all 4 pages, 27 spec files | Starts its own server on **:3456**, so it will not collide with `npm run dev` |
 
 **A data publish does not run the full suite** (#395). When a PR's only changed file is `js/data.json`, the `End-to-end tests` job runs the generated-page build and `e2e/data-smoke.spec.js` (the calendar renders, A to Z holds every active venue, a venue opens, the submit page builds its tags, no page errors) and skips the rest. The job still reports, because branch protection requires it by name. Every other PR and every push to main run everything, and the full suite also runs **nightly** (and on demand) against the live data, because several specs read real data and today's date and can fail with no code change. A spec that must see a particular show **patches it into the fetched data and clears the real ones first**; #393 blocked a valid publish by not doing that.
 

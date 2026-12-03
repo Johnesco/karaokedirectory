@@ -3,7 +3,7 @@
 > **Status:** Living document — must be updated with every code change.
 > **Authority:** This is the single source of truth for application behavior. Code must match this spec; any discrepancy must be flagged and resolved.
 
-**Version:** 1.0.88
+**Version:** 1.0.89
 **Last updated:** December 2026
 **Application:** Austin Karaoke Directory
 **Live site:** https://www.karaokedirectory.com
@@ -658,22 +658,22 @@ Located in the Navigation component. Visible inline on desktop and phablets (561
 
 ### What Search Matches Against
 
-Search is case-insensitive substring matching. A venue matches if the query appears in any of:
+Search is case-insensitive substring matching, and it is **per show** (#380 §7, owner 2026-11-05). A show matches if the query appears in any of the fields below. The venue's own facts (name, city, tags, dedicated) match every show there; a host matches only the shows that host runs: the show's own host, else the venue's (the full-swap rule, `resolveHostFor()`). Searching one KJ therefore lists only that KJ's nights, not another KJ's nights at the same venue (Wicked Wings: DEB-O-RAH on Tuesdays, Isaac Moreno at the weekend). A venue host whom every show overrides hosts nothing and matches nothing.
 
 | Field | Example query | Matches |
 |-------|--------------|---------|
 | Venue name | "highball" | "The Highball" |
 | City | "round rock" | Venues in Round Rock |
-| Host name | "johnny" | Venues hosted by someone named Johnny |
-| Host company | "sing" | Venues with company containing "sing" |
+| Host name | "johnny" | The shows hosted by someone named Johnny |
+| Host company | "sing" | The shows run by a company containing "sing" |
 | Tag ID | "lgbtq" | Venues tagged `lgbtq` |
 | Tag label | "Dive Bar" | Venues tagged `dive` (label: "Dive Bar") |
 | "dedicated" or "karaoke" keywords | "dedicated" | Venues with `dedicated: true` |
 
 ### Search Behavior by View
 
-- **Weekly:** Day cards with no matching venues collapse to `.day-card--empty`. Days with matches show only matching venues. Extended sections also filter to show only matching venues (see [Section 2: Extended Sections](#extended-sections)).
-- **Alphabetical:** Letter groups only show matching venues. Letters with no matches disappear. Empty results show "No venues match your search."
+- **Weekly:** Day cards with no matching shows collapse to `.day-card--empty`. Days with matches show only matching shows, filtered one by one in `getVenueEventsForDate()`, so the footer count and the extended sections' counts and dedup follow. Extended sections also filter to show only matching venues (see [Section 2: Extended Sections](#extended-sections)).
+- **Alphabetical:** A venue is listed when its facts match or a show it lists (`listedEntries()`, §11: running, ending, or recently ended) has a matching host; a host whose show has dropped off, or not yet started, does not match. Letter groups only show matching venues. Letters with no matches disappear. Empty results show "No venues match your search."
 - **Map:** Not filtered by search at all (#217). `MapView` does not subscribe to `searchQuery`, and `getVenuesWithCoordinates()` takes no such option — the option was removed rather than left accepted-and-ignored, so wiring search back in has to be a deliberate change in the service, not a silent one at a call site. The map's filters are the date buttons and the dedicated toggle.
 
 ### Extended Sections and Search
@@ -684,7 +684,7 @@ The Weekly view's extended sections (Next Week, Later in Month, Next Month) are 
 
 The Navigation component does **not** re-render when search changes, to preserve keyboard focus in the input field. Only the views re-render.
 
-> **Implementation note:** Navigation updates `searchQuery` state but does NOT subscribe to it — that would re-render Navigation, destroying and recreating the input element and losing keyboard focus mid-typing. The views subscribe to `searchQuery` directly and call `this.render()` themselves. (Before #157 they reached it via a `FILTER_CHANGED` event instead, which also fired for every other filter change.) The search matching logic lives in `venueMatchesSearch()` in `js/services/venues.js`, which handles all field matching (name, city, host, company, tags by ID and label, dedicated keyword).
+> **Implementation note:** Navigation updates `searchQuery` state but does NOT subscribe to it — that would re-render Navigation, destroying and recreating the input element and losing keyboard focus mid-typing. The views subscribe to `searchQuery` directly and call `this.render()` themselves. (Before #157 they reached it via a `FILTER_CHANGED` event instead, which also fired for every other filter change.) The search matching logic lives in `js/services/venues.js`: `showMatchesSearch(venue, entry, query)` for one show (name, city, tags by ID and label, dedicated keyword, then that show's host and company), and `venueMatchesSearch(venue, query)` for the A–Z list, built on it (#380 §7).
 
 ---
 
@@ -1942,6 +1942,7 @@ Clarity's banner stored a choice in `localStorage` under `kd_analytics_consent`.
 | 2026-12 | 1.0.86 | #380 §4 (owner, 2026-11-05; #476 folded in): Ended counts from the **final show**, derived from `activePeriod.end` (now "ended as of", any day) as the last night the show ran on or before it, skipping nights off (`finalShow()`). Rule 1: a card after the final show is bannered on its nights within 14 days, plus always the first missed night (`firstMissedNight()`), so a monthly show gets one Ended card. Rule 2: a card on or before it reads normally until the current date is past it, so a final show tonight reads normally tonight (#378 bannered from `end` itself). Late entries go quiet. The prune timer counts from the same date (`pruneDueFrom()`, `PRUNE_AFTER_DAYS`); the validator mirrors both and its warning names the final show; the curator's To prune list reads the repo's helper. Debug text "Ended: final show …". "Last night" reworded across the docs, ADR-016 §5 and ADR-020 §1/§3/§4 amended, schema description updated. §11 "Show Lifespan" updated. | Claude Code |
 | 2026-12 | 1.0.87 | #380 §5 (owner, 2026-11-05): the surfaces with no date of their own (detail table, map compact card, host section, KJ views, generated pages) list shows through `listedEntries()` instead of `activeEntries()`: a known ending reads **"Ending on <final show>"**, a recent one **"Ended"** for the calendar's listing window (14 days, or the first missed night if later), then it drops off. A Split's old half is never labelled; a start is still not announced. The map's All filter keeps a venue whose only show is listed as Ended. `build-pages.js` loads the rule from `date.js`; an ended show on a generated page has no event markup. ADR-020 §6 and ADR-016 §4 amended |
 | 2026-12 | 1.0.88 | #380 §6 (owner, 2026-11-05): "Upcoming closures" looks **30 days** ahead (`UPCOMING_CLOSURE_DAYS`, was a hard-coded 60; day 30 outside) from the current date, and lists only closures on nights the show would actually run — not off its pattern, outside its lifespan or after its final show. The map compact card now carries the same line under its schedule. |
+| 2026-12 | 1.0.89 | #380 §7 (owner, 2026-11-05): search is **per show**. `showMatchesSearch(venue, entry, query)` matches the venue's name, city, tags and "dedicated" (true of every show there) or that show's own resolved host, so a KJ search lists only that KJ's nights (Wicked Wings). The calendar filters each show in `getVenueEventsForDate()`; the A–Z list matches a venue fact or a listed show's host. A venue host every show overrides matches nothing. The map stays search-free (#217). The last part of #380 |
 
 ---
 
