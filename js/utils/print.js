@@ -73,14 +73,14 @@ export function parsePrintDate(value, today = displayToday()) {
 /**
  * The shows that actually run on a night: drops nights off and Ended cards.
  * @param {Array<{venue: Object, schedule: Object}>} events - From getVenueEventsForDate
- * @param {Date} date
- * @param {Date} [asOf] - Today, for the Ended check
+ * @param {Date} cardDate - The night being printed
+ * @param {Date} [currentDate] - The current date, for the Ended check
  * @returns {Array<{venue: Object, schedule: Object}>}
  */
-export function printableShows(events, date, asOf = startOfToday()) {
+export function printableShows(events, cardDate, currentDate = startOfToday()) {
     return events.filter(({ venue, schedule }) =>
-        !getScheduleExclusion(schedule, date)
-        && !isEndedOn(schedule, venue.schedule, date, asOf)
+        !getScheduleExclusion(schedule, cardDate)
+        && !isEndedOn(schedule, venue.schedule, cardDate, currentDate)
     );
 }
 

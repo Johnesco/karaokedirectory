@@ -3,7 +3,7 @@
 > **Status:** Living document — must be updated with every code change.
 > **Authority:** This is the single source of truth for application behavior. Code must match this spec; any discrepancy must be flagged and resolved.
 
-**Version:** 1.0.84
+**Version:** 1.0.85
 **Last updated:** December 2026
 **Application:** Austin Karaoke Directory
 **Live site:** https://www.karaokedirectory.com
@@ -72,6 +72,32 @@ Karaoke runs past midnight, so the calendar's **Today is the night under way**, 
 
 - **What follows it** (`displayToday()` in `js/utils/date.js`): the Today card and badge, which days are past, the current week (initial `weekStart`, the **Today** nav button, `isCurrentWeek()`), the auto-scroll target, the jump-to-today button, and the date `?print=today` / `yesterday` / `tomorrow` count from ("Plain-Text Printout", #463).
 - **What does not:** schedule matching, Ended (§11 "Show Lifespan"), the 30-day New / Updated / Verified clocks, the freshness lens and the map's Today filter all keep reading **calendar dates**. A card's shows are always that date's shows; only which card is called Today changes.
+
+### Card Date and Current Date (#380)
+
+Two dates drive the site, and every date rule uses one of them (or both, said so):
+
+- **Card date**: the night a card represents. A calendar card has one; so does a `?print=` night.
+- **Current date**: the day someone is viewing the site. Surfaces with no date of their own — the venue popup, the map, the A–Z cards, the host section, the KJ views, search — have only this one. The calendar's notion of Today is the current date read through the 1 AM rollover above.
+
+| Rule | Date it reads |
+|---|---|
+| Whether a show runs that night; whether the venue is active then | Card date |
+| A night off on the card ("Closed tonight", the Closed section) | Card date |
+| The Announced marker (ADR-015) | Card date |
+| Featured placement window | Card date |
+| The "Also …" line on a recurring show's card | Card date |
+| Ended on a night after the show's `end` (the grace nights) | Card date |
+| Ended on a night up to and including `end` | Both: bannered once the current date reaches `end` |
+| New / Updated / Verified (owner's decision) and the `?fresh=1` age | Current date |
+| Which day card is Today, which are past, the current week | Current date (through the 1 AM rollover) |
+| Surfaces with no date of their own: which shows and hosts they list | Current date |
+| The map's date filter (Today / This Week) | Current date |
+| "Upcoming closures" and "Closed Today" in the detail sections | Current date |
+| Dropping spent one-time events | Current date |
+| The validator's warnings, and the generated pages (the build date) | Current date |
+
+In code the two are named for what they are: a parameter or option holding the night a card represents is `cardDate`, and one holding the viewing day is `currentDate` (`sectionOf(venue, entry, { cardDate, currentDate })`, `isEndedOn(entry, schedule, cardDate, currentDate)`). A variable for the week on screen is `viewedWeek…`, never "current", because the viewed week is often not the current one.
 
 ### Day Card Header
 
@@ -1904,6 +1930,7 @@ Clarity's banner stored a choice in `localStorage` under `kd_analytics_consent`.
 | 2026-11 | 1.0.82 | #465: a show on its night off sorts to the bottom of that day, after the rest and before Ended, in a new unheaded **closed** section, instead of keeping New, Updated, Featured or Verified (owner's decision). Only that night moves; Ended wins over closed. `sectionOf()` returns `closed` via `getScheduleExclusion()`; `sectionReason()` gives "Closed: <reason> (night off)". New unit tests in `test/sections.test.mjs`. Updated Section 2 "Sections", ADR-017 amendment. | Claude Code |
 | 2026-11 | 1.0.83 | #467: Microsoft Clarity replaced by **GoatCounter**, and the consent banner removed (owner's decision): GoatCounter sets no cookies and collects no personal data. `js/analytics.js` adds the GoatCounter script on the production host only; it also clears the old `kd_analytics_consent` key. `.consent-banner` CSS and `--z-consent` removed. about.html Privacy rewritten. Section 23 rewritten and renamed "Analytics"; §20 Privacy updated. | Claude Code |
 | 2026-12 | 1.0.84 | #474: the data-publish summary words an ending "ended as of <date>", as the curator's *Ended* action does, instead of "last night <date>": since #383 the curator enters `activePeriod.end` as any day, often the day the owner found out, so the summary does not claim it was a show night. Wording only; the site still counts Ended from `end` (§11) until #380 derives a final show. Updated Section 16. | Claude Code |
+| 2026-12 | 1.0.85 | #380 §2–§3: the two dates named. New §2 "Card Date and Current Date" says which date every date rule reads. In code, `asOf` becomes `currentDate` and card-night parameters become `cardDate`; the options of `sectionOf` / `sectionReason` / `groupShows` are now `{ cardDate, currentDate }` (were `{ date, asOf }`), and the `currentDate` parameter of `getScheduleContext` (it held the card date) is now `cardDate`. Also a doc-comment typo fixed ("bans" → "banners"). No behaviour change. | Claude Code |
 
 ---
 

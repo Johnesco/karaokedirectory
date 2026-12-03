@@ -219,11 +219,11 @@ export function isActiveOn(thing, date) {
  * announced. One-time entries carry no window and always pass; surfaces that
  * drop spent ones still do so with `isPastOnceEvent`.
  * @param {Object[]} schedule - A venue's schedule
- * @param {Date} [asOf] - Reference date (defaults to today)
+ * @param {Date} [currentDate] - The current date (defaults to today)
  * @returns {Object[]}
  */
-export function activeEntries(schedule, asOf = startOfToday()) {
-    return (schedule || []).filter(entry => isActiveOn(entry, asOf));
+export function activeEntries(schedule, currentDate = startOfToday()) {
+    return (schedule || []).filter(entry => isActiveOn(entry, currentDate));
 }
 
 /**
@@ -274,12 +274,12 @@ function endsForGood(entry, schedule = []) {
  * is bannered "Ended", its past nights included.
  * @param {Object} entry - Schedule entry
  * @param {Object[]} [schedule] - The venue's whole schedule (for the Split check)
- * @param {Date} [asOf] - Today
+ * @param {Date} [currentDate] - The current date
  * @returns {boolean}
  */
-export function hasEnded(entry, schedule = [], asOf = startOfToday()) {
+export function hasEnded(entry, schedule = [], currentDate = startOfToday()) {
     if (!endsForGood(entry, schedule)) return false;
-    const today = new Date(asOf);
+    const today = new Date(currentDate);
     today.setHours(0, 0, 0, 0);
     return parseLocalDate(entry.activePeriod.end) <= today;
 }
@@ -289,16 +289,16 @@ export function hasEnded(entry, schedule = [], asOf = startOfToday()) {
  * (#373). The calendar lists the show on these nights, bannered "Ended", so a
  * regular looking for it learns it ended rather than finding nothing.
  * Decided by the night alone, not by today (#378): a last night entered ahead
- * of time bans the nights after it at once.
+ * of time banners the nights after it at once.
  * `scheduleMatchesDate` stays false for them: the show does not run.
  * @param {Object} entry - Schedule entry
  * @param {Object[]} schedule - The venue's whole schedule
- * @param {Date} date - The card's date
+ * @param {Date} cardDate - The night the card represents
  * @returns {boolean}
  */
-export function isEndedNight(entry, schedule, date) {
+export function isEndedNight(entry, schedule, cardDate) {
     if (!endsForGood(entry, schedule)) return false;
-    const day = new Date(date);
+    const day = new Date(cardDate);
     day.setHours(0, 0, 0, 0);
     const daysAfter = Math.round((day - parseLocalDate(entry.activePeriod.end)) / 86400000);
     if (daysAfter < 1 || daysAfter > ENDED_GRACE_DAYS) return false;
@@ -312,16 +312,16 @@ export function isEndedNight(entry, schedule, date) {
  * future ending reads normally on the show's own nights and "Ended" after them.
  * @param {Object} entry - Schedule entry
  * @param {Object[]} schedule - The venue's whole schedule
- * @param {Date} date - The card's date
- * @param {Date} [asOf] - Today
+ * @param {Date} cardDate - The night the card represents
+ * @param {Date} [currentDate] - The current date
  * @returns {boolean}
  */
-export function isEndedOn(entry, schedule, date, asOf = startOfToday()) {
+export function isEndedOn(entry, schedule, cardDate, currentDate = startOfToday()) {
     if (!endsForGood(entry, schedule)) return false;
-    const day = new Date(date);
+    const day = new Date(cardDate);
     day.setHours(0, 0, 0, 0);
     if (day > parseLocalDate(entry.activePeriod.end)) return isEndedNight(entry, schedule, day);
-    return hasEnded(entry, schedule, asOf);
+    return hasEnded(entry, schedule, currentDate);
 }
 
 /**
@@ -470,12 +470,12 @@ export function getUpcomingExclusions(venue, days = 60) {
  * treats schedule dates).
  *
  * @param {Object} entry - Schedule entry (may be any frequency)
- * @param {Date} [asOf] - "Now" reference; defaults to today at local midnight
+ * @param {Date} [currentDate] - The current date; defaults to today at local midnight
  * @returns {boolean} True if entry is a past one-time event
  */
-export function isPastOnceEvent(entry, asOf) {
+export function isPastOnceEvent(entry, currentDate) {
     if (entry?.frequency !== 'once' || !entry.date) return false;
-    const today = asOf ? new Date(asOf) : new Date();
+    const today = currentDate ? new Date(currentDate) : new Date();
     today.setHours(0, 0, 0, 0);
     const entryDate = parseLocalDate(entry.date);
     entryDate.setHours(0, 0, 0, 0);
@@ -663,16 +663,16 @@ export function formatDateMonthDay(iso, { now = new Date() } = {}) {
 }
 
 /**
- * Whole days from a YYYY-MM-DD date to `asOf`, both taken at local midnight.
- * Negative when the date is still ahead. Rounded rather than floored so a DST
- * change inside the span cannot shave a day off.
+ * Whole days from a YYYY-MM-DD date to `currentDate`, both taken at local
+ * midnight. Negative when the date is still ahead. Rounded rather than floored
+ * so a DST change inside the span cannot shave a day off.
  * @param {string} iso - YYYY-MM-DD
- * @param {Date} [asOf] - Reference point (defaults to today)
+ * @param {Date} [currentDate] - The current date (defaults to today)
  * @returns {number}
  */
-export function daysSince(iso, asOf = startOfToday()) {
+export function daysSince(iso, currentDate = startOfToday()) {
     const from = parseLocalDate(iso);
-    const to = new Date(asOf);
+    const to = new Date(currentDate);
     to.setHours(0, 0, 0, 0);
     return Math.round((to - from) / 86400000);
 }
@@ -696,13 +696,13 @@ export const VERIFIED_WINDOW_DAYS = 30;
  * has not arrived. "never" is an absent date — unrecorded, not wrong — which
  * is why it too is a state rather than a very large number of days.
  * @param {Object} entry - Schedule entry
- * @param {Date} [asOf] - Reference point (defaults to today)
+ * @param {Date} [currentDate] - The current date (defaults to today)
  * @returns {{ state: 'never'|'upcoming'|'fresh'|'overdue', days: number|null, iso: string }}
  */
-export function freshnessOf(entry, asOf = startOfToday()) {
+export function freshnessOf(entry, currentDate = startOfToday()) {
     const iso = entry?.lastVerified;
     if (!iso) return { state: 'never', days: null, iso: '' };
-    const days = daysSince(iso, asOf);
+    const days = daysSince(iso, currentDate);
     if (days < 0) return { state: 'upcoming', days, iso };
     return { state: days >= VERIFIED_WINDOW_DAYS ? 'overdue' : 'fresh', days, iso };
 }

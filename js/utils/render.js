@@ -29,18 +29,18 @@ export function resolveHostFor(venue, scheduleEntry) {
  * host; both still appear here because both are genuinely associated with the
  * venue (the venue host covers the non-overridden shows).
  *
- * Per-show hosts come only from shows running on `asOf` (ADR-016): a KJ whose
+ * Per-show hosts come only from shows running on `currentDate` (ADR-016): a KJ whose
  * show ended is no longer associated with the venue, and one whose show has not
  * started yet is not announced.
  *
  * @param {Object} venue
- * @param {Date} [asOf] - Reference date (defaults to today)
+ * @param {Date} [currentDate] - The current date (defaults to today)
  * @returns {Array<{ host: Object, scope: 'venue'|'show', scheduleEntry: Object|null }>}
  */
-export function getVenueHosts(venue, asOf = startOfToday()) {
+export function getVenueHosts(venue, currentDate = startOfToday()) {
     const hosts = [];
     if (venue?.host) hosts.push({ host: venue.host, scope: 'venue', scheduleEntry: null });
-    for (const entry of activeEntries(venue?.schedule, asOf)) {
+    for (const entry of activeEntries(venue?.schedule, currentDate)) {
         if (entry.host) hosts.push({ host: entry.host, scope: 'show', scheduleEntry: entry });
     }
     return hosts;
@@ -381,10 +381,10 @@ function buildAlsoText(otherEntries, allEntries) {
  * into a single output for display after the time.
  * @param {Object} venue - Venue data object (needs schedule array)
  * @param {Object|null} schedule - The matched schedule entry for this card
- * @param {Date|null} [currentDate] - Date the card is rendered for; if given, schedule entries on the same date are excluded from the "Also" list (avoids "Also May 30" on a card already on May 30)
+ * @param {Date|null} [cardDate] - The card date: the night the card represents; if given, schedule entries on the same date are excluded from the "Also" list (avoids "Also May 30" on a card already on May 30)
  * @returns {{ frequencyLabel: string, moreCount: number, moreText: string }} Schedule context parts
  */
-export function getScheduleContext(venue, schedule, currentDate = null) {
+export function getScheduleContext(venue, schedule, cardDate = null) {
     // Build frequency label for non-once events
     let frequencyLabel = '';
     if (schedule && schedule.frequency !== 'once') {
@@ -405,10 +405,10 @@ export function getScheduleContext(venue, schedule, currentDate = null) {
     // Recurring entries are read as of the card's own date (ADR-016): a card
     // for a night after a show moved lists the new nights, and a card before it
     // does not mention a show that has not started.
-    const live = activeEntries(venue.schedule, currentDate || startOfToday());
+    const live = activeEntries(venue.schedule, cardDate || startOfToday());
     const otherEntries = live.filter(s => {
         if (s === schedule) return false;
-        if (currentDate && scheduleMatchesDate(s, currentDate)) return false;
+        if (cardDate && scheduleMatchesDate(s, cardDate)) return false;
         if (isPastOnceEvent(s)) return false;
         return true;
     });
@@ -517,8 +517,8 @@ export function renderVenueDetailSections(venue, { hostSocialSize = 'fa-lg', act
  * @param {Object|null} schedule - The matched schedule entry for this card
  * @returns {{ frequencyHtml: string, moreNightsHtml: string }}
  */
-export function renderScheduleContext(venue, schedule, currentDate = null) {
-    const { frequencyLabel, moreCount, moreText } = getScheduleContext(venue, schedule, currentDate);
+export function renderScheduleContext(venue, schedule, cardDate = null) {
+    const { frequencyLabel, moreCount, moreText } = getScheduleContext(venue, schedule, cardDate);
 
     const frequencyHtml = frequencyLabel
         ? `<span class="venue-card__frequency">${escapeHtml(frequencyLabel)}</span> &middot; `

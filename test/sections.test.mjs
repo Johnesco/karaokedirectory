@@ -85,26 +85,26 @@ describe('Updated (#335)', () => {
         const split = show({ created: '2025-01-01', changed: '2026-10-08', activePeriod: { start: '2026-10-08' } });
         assert.equal(newSince(split), '2025-01-01');
         assert.equal(isNewShow(venue(), split, TODAY), false);
-        assert.equal(sectionOf(venue(), split, { date: TODAY, asOf: TODAY }), 'updated');
+        assert.equal(sectionOf(venue(), split, { cardDate: TODAY, currentDate: TODAY }), 'updated');
     });
     it('a correction (no new start) on an old show is Updated', () => {
         const fixed = show({ created: '2025-01-01', changed: '2026-10-12' });
-        assert.equal(sectionOf(venue(), fixed, { date: TODAY, asOf: TODAY }), 'updated');
+        assert.equal(sectionOf(venue(), fixed, { cardDate: TODAY, currentDate: TODAY }), 'updated');
     });
     it('something added recently stays New even if it also changed', () => {
         const both = show({ created: '2026-10-01', changed: '2026-10-10' });
-        assert.equal(sectionOf(venue(), both, { date: TODAY, asOf: TODAY }), 'new');
+        assert.equal(sectionOf(venue(), both, { cardDate: TODAY, currentDate: TODAY }), 'new');
         // …and so does a show at a venue added recently.
-        assert.equal(sectionOf(venue({ created: '2026-10-05' }), show({ changed: '2026-10-10' }), { date: TODAY, asOf: TODAY }), 'new');
+        assert.equal(sectionOf(venue({ created: '2026-10-05' }), show({ changed: '2026-10-10' }), { cardDate: TODAY, currentDate: TODAY }), 'new');
     });
     it('Updated outranks Featured and Verified', () => {
         const s = show({ changed: '2026-10-10', featured: true, lastVerified: '2026-10-12' });
-        assert.equal(sectionOf(venue(), s, { date: TODAY, asOf: TODAY }), 'updated');
+        assert.equal(sectionOf(venue(), s, { cardDate: TODAY, currentDate: TODAY }), 'updated');
     });
 });
 
 describe('sectionOf', () => {
-    const opts = { date: TODAY, asOf: TODAY };
+    const opts = { cardDate: TODAY, currentDate: TODAY };
     it('pins specials above everything, even when new', () => {
         assert.equal(sectionOf(venue({ created: '2026-10-10' }), show({ frequency: 'once', date: '2026-10-12' }), opts), 'special');
     });
@@ -125,7 +125,7 @@ describe('groupShows', () => {
             ev('B', show({ lastVerified: '2026-10-12' })),
             ev('C', show()),
             ev('D', show({ frequency: 'once', date: '2026-10-12' })),
-        ], { date: TODAY, asOf: TODAY });
+        ], { cardDate: TODAY, currentDate: TODAY });
         assert.deepEqual(groups.map(g => g.key), ['special', 'verified', 'rest']);
         assert.deepEqual(groups.find(g => g.key === 'rest').events.map(e => e.venue.name), ['A', 'C']);
         assert.deepEqual(groups.map(g => g.label), [null, 'Verified', null]);
@@ -133,7 +133,7 @@ describe('groupShows', () => {
 });
 
 describe('sectionReason (#325)', () => {
-    const opts = { date: TODAY, asOf: TODAY };
+    const opts = { cardDate: TODAY, currentDate: TODAY };
     it('names the record and the date that decided New', () => {
         assert.deepEqual(sectionReason(venue(), show({ created: '2026-10-01' }), opts), { key: 'new', text: 'New since Oct 1 (show added)' });
         assert.deepEqual(sectionReason(venue(), show({ created: '2026-09-20', activePeriod: { start: '2026-10-05' } }), opts), { key: 'new', text: "New since Oct 5 (show's first night)" });
@@ -159,24 +159,24 @@ describe('ended shows sort last (#373)', () => {
     const live = show({ day: 'Thursday' });
 
     it('an ended show is in the ended section, whatever else it qualifies for', () => {
-        assert.equal(sectionOf(venue({ schedule: [ended] }), ended, { date: NOV5, asOf: NOV5 }), 'ended');
+        assert.equal(sectionOf(venue({ schedule: [ended] }), ended, { cardDate: NOV5, currentDate: NOV5 }), 'ended');
     });
     it('the ended group comes after the rest, with no heading', () => {
         const groups = groupShows([
             { venue: venue({ name: 'A', schedule: [ended] }), schedule: ended },
             { venue: venue({ name: 'B', schedule: [live] }), schedule: live },
-        ], { date: NOV5, asOf: NOV5 });
+        ], { cardDate: NOV5, currentDate: NOV5 });
         assert.deepEqual(groups.map(g => g.key), ['rest', 'ended']);
         assert.equal(groups[1].label, null);
     });
     it('debug mode names the last night', () => {
-        assert.match(sectionReason(venue({ schedule: [ended] }), ended, { date: NOV5, asOf: NOV5 }).text, /^Ended: last night Oct 29/);
+        assert.match(sectionReason(venue({ schedule: [ended] }), ended, { cardDate: NOV5, currentDate: NOV5 }).text, /^Ended: last night Oct 29/);
     });
     it('a last night still ahead (#378): its own nights are not ended, the nights after it are', () => {
         const ending = show({ day: 'Thursday', activePeriod: { end: '2026-11-12' } });
         const v = venue({ schedule: [ending] });
-        assert.equal(sectionOf(v, ending, { date: NOV5, asOf: NOV5 }), 'rest');
-        assert.equal(sectionOf(v, ending, { date: new Date(2026, 10, 19), asOf: NOV5 }), 'ended');
+        assert.equal(sectionOf(v, ending, { cardDate: NOV5, currentDate: NOV5 }), 'rest');
+        assert.equal(sectionOf(v, ending, { cardDate: new Date(2026, 10, 19), currentDate: NOV5 }), 'ended');
     });
 });
 
@@ -187,11 +187,11 @@ describe('a night off sorts to the bottom, before ended (#465)', () => {
 
     it('on its night off a show is closed, whatever else it qualifies for', () => {
         const fresh = show({ ...off, created: '2026-11-20', featured: true });
-        assert.equal(sectionOf(venue({ schedule: [fresh] }), fresh, { date: NOV25, asOf: NOV18 }), 'closed');
-        assert.equal(sectionOf(venue({ schedule: [off] }), off, { date: NOV25, asOf: NOV18 }), 'closed');
+        assert.equal(sectionOf(venue({ schedule: [fresh] }), fresh, { cardDate: NOV25, currentDate: NOV18 }), 'closed');
+        assert.equal(sectionOf(venue({ schedule: [off] }), off, { cardDate: NOV25, currentDate: NOV18 }), 'closed');
     });
     it('only that night: its other nights keep their section', () => {
-        assert.equal(sectionOf(venue({ schedule: [off] }), off, { date: NOV18, asOf: NOV18 }), 'verified');
+        assert.equal(sectionOf(venue({ schedule: [off] }), off, { cardDate: NOV18, currentDate: NOV18 }), 'verified');
     });
     it('the closed group sits after the rest and before ended, with no heading', () => {
         const live = show({ day: 'Wednesday' });
@@ -200,17 +200,17 @@ describe('a night off sorts to the bottom, before ended (#465)', () => {
             { venue: venue({ name: 'A', schedule: [ended] }), schedule: ended },
             { venue: venue({ name: 'B', schedule: [off] }), schedule: off },
             { venue: venue({ name: 'C', schedule: [live] }), schedule: live },
-        ], { date: NOV25, asOf: NOV18 });
+        ], { cardDate: NOV25, currentDate: NOV18 });
         assert.deepEqual(groups.map(g => g.key), ['rest', 'closed', 'ended']);
         assert.equal(groups[1].label, null);
     });
     it('ended wins over a night off', () => {
         const both = show({ day: 'Wednesday', activePeriod: { end: '2026-11-18' }, exclusions: [{ date: '2026-11-25' }] });
-        assert.equal(sectionOf(venue({ schedule: [both] }), both, { date: NOV25, asOf: NOV18 }), 'ended');
+        assert.equal(sectionOf(venue({ schedule: [both] }), both, { cardDate: NOV25, currentDate: NOV18 }), 'ended');
     });
     it('debug mode gives the reason, when there is one', () => {
-        assert.equal(sectionReason(venue({ schedule: [off] }), off, { date: NOV25, asOf: NOV18 }).text, 'Closed: Holiday (night off)');
+        assert.equal(sectionReason(venue({ schedule: [off] }), off, { cardDate: NOV25, currentDate: NOV18 }).text, 'Closed: Holiday (night off)');
         const bare = show({ day: 'Wednesday', exclusions: [{ date: '2026-11-25' }] });
-        assert.equal(sectionReason(venue({ schedule: [bare] }), bare, { date: NOV25, asOf: NOV18 }).text, 'Closed: night off');
+        assert.equal(sectionReason(venue({ schedule: [bare] }), bare, { cardDate: NOV25, currentDate: NOV18 }).text, 'Closed: night off');
     });
 });

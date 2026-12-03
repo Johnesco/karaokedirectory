@@ -25,7 +25,7 @@ export class VenueCard extends Component {
      * @param {Object} props
      * @param {Object} props.venue - Venue data
      * @param {string} [props.mode='compact'] - Display mode: 'compact' | 'full'
-     * @param {Date} [props.date] - Date for schedule display
+     * @param {Date} [props.date] - The card date: the night this card represents
      * @param {Object} [props.schedule] - Specific schedule entry to render (overrides date-based auto-pick)
      * @param {boolean} [props.showSchedule=true] - Show schedule info
      */
@@ -44,7 +44,7 @@ export class VenueCard extends Component {
         return this.fullTemplate(venue);
     }
 
-    compactTemplate(venue, date, showSchedule, schedule) {
+    compactTemplate(venue, cardDate, showSchedule, schedule) {
         // `schedule` is required in compact mode: the caller already knows which
         // entry matched the date it is rendering, so it passes that entry.
         //
@@ -66,13 +66,13 @@ export class VenueCard extends Component {
         // Detect special event
         const isSpecialEvent = schedule?.frequency === 'once';
         // Excluded: a recurring entry suppressed on this specific date (e.g. holiday, private event)
-        const exclusion = (schedule && date) ? getScheduleExclusion(schedule, date) : null;
+        const exclusion = (schedule && cardDate) ? getScheduleExclusion(schedule, cardDate) : null;
         // Announced: this is the night the latest evidence confirms (ADR-015,
         // #275) — `lastVerified` IS that night, so the marker is a date match.
         // A public marker, the one per-occurrence signal besides the star,
         // because "this one is confirmed for tonight" is exactly the news a
         // calendar is for. Data comes from the curator's poster flow.
-        const announced = (schedule && date) ? isAnnouncedOn(schedule, date) : false;
+        const announced = (schedule && cardDate) ? isAnnouncedOn(schedule, cardDate) : false;
         // No `venue-card--compact` modifier: the compact card IS the base
         // `.venue-card`, and the modifier carried no rules — it was emitted on
         // every card in the calendar and styled nothing (#166). `--full` is the
@@ -85,7 +85,7 @@ export class VenueCard extends Component {
         // has arrived. One diagonal banner across the whole card, so nobody
         // mistakes it for a live show. Without a date, whether it has arrived.
         const ended = !schedule ? false
-            : date ? isEndedOn(schedule, venue.schedule, date)
+            : cardDate ? isEndedOn(schedule, venue.schedule, cardDate)
             : hasEnded(schedule, venue.schedule);
         if (ended) classes.push('venue-card--ended');
         const cardClass = classes.join(' ');
@@ -111,9 +111,9 @@ export class VenueCard extends Component {
         const linkIcon = isTicketed ? 'fa-ticket' : 'fa-arrow-up-right-from-square';
 
         // Schedule context: frequency label + "+N more" indicator (HTML-ready).
-        // Passes the render date so the "Also" list can exclude same-day entries
+        // Passes the card date so the "Also" list can exclude same-day entries
         // (avoids "Also May 30" appearing on a card already rendered for May 30).
-        const { frequencyHtml, moreNightsHtml } = renderScheduleContext(venue, schedule, date);
+        const { frequencyHtml, moreNightsHtml } = renderScheduleContext(venue, schedule, cardDate);
 
         // formatAddress escapes its own fields (#160) — do not wrap this in
         // escapeHtml, or the separators it emits get escaped too.
@@ -128,7 +128,7 @@ export class VenueCard extends Component {
         const hostDisplay = formatHostDisplay(resolveHostFor(venue, schedule));
 
         // Debug info for schedule matching
-        const debugHtml = getDebugHtml(venue, date, schedule);
+        const debugHtml = getDebugHtml(venue, cardDate, schedule);
 
         return `
             <div class="${cardClass}" data-venue-id="${escapeHtml(venue.id)}">

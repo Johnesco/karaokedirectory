@@ -464,6 +464,8 @@ Every day card groups its shows: **Specials** (one-time events, no heading) → 
 
 **"Today" is the night under way until 1 AM** (#401, owner's decision). `displayToday()` in `js/utils/date.js` drives the Today card, which days are past, the current week, the scroll target and the jump-to-today FAB. Schedule matching, Ended and the 30-day clocks stay on calendar dates. Specs that compute "today" in Node against real data pin the page clock to noon (`e2e/helpers/clock.js`) so the two agree after midnight.
 
+**Card date vs current date** (#380). The **card date** is the night a card represents; the **current date** is the day someone is viewing. Night-specific facts (runs that night, night off, Announced, Featured, the "Also" line, Ended's grace nights) read the card date. The 30-day New/Updated/Verified clocks, `?fresh=1`, every surface with no date of its own (popup, map, A–Z, host section, KJ views, search), upcoming closures and the validator read the current date. Ended on a night up to its `end` reads both. Name them so in code: `cardDate`, `currentDate` (`sectionOf(venue, entry, { cardDate, currentDate })`), and `viewedWeek…` for the week on screen, never "current". Full table: functional spec §2 "Card Date and Current Date".
+
 ## CSS Conventions
 
 ### CSS Loading Order (IMPORTANT)
