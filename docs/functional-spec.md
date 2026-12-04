@@ -3,7 +3,7 @@
 > **Status:** Living document — must be updated with every code change.
 > **Authority:** This is the single source of truth for application behavior. Code must match this spec; any discrepancy must be flagged and resolved.
 
-**Version:** 1.0.90
+**Version:** 1.0.91
 **Last updated:** December 2026
 **Application:** Austin Karaoke Directory
 **Live site:** https://www.karaokedirectory.com
@@ -1944,6 +1944,7 @@ Clarity's banner stored a choice in `localStorage` under `kd_analytics_consent`.
 | 2026-12 | 1.0.88 | #380 §6 (owner, 2026-11-05): "Upcoming closures" looks **30 days** ahead (`UPCOMING_CLOSURE_DAYS`, was a hard-coded 60; day 30 outside) from the current date, and lists only closures on nights the show would actually run — not off its pattern, outside its lifespan or after its final show. The map compact card now carries the same line under its schedule. |
 | 2026-12 | 1.0.89 | #380 §7 (owner, 2026-11-05): search is **per show**. `showMatchesSearch(venue, entry, query)` matches the venue's name, city, tags and "dedicated" (true of every show there) or that show's own resolved host, so a KJ search lists only that KJ's nights (Wicked Wings). The calendar filters each show in `getVenueEventsForDate()`; the A–Z list matches a venue fact or a listed show's host. A venue host every show overrides matches nothing. The map stays search-free (#217). The last part of #380 |
 | 2026-12 | 1.0.90 | #484 (owner): the curator flags **venues gone quiet** and asks, never decides. A Today card lists every active venue whose shows have all ended, the latest final show more than `PRUNE_AFTER_DAYS` ago, with nothing coming up: **Deactivate** (`active: false`, shows kept), **Keep active** (a private `keptActive` note in `notes.json`, asked again once a later show there ends) or the editor's Delete venue. To prune no longer lists such a venue's shows, because the schema needs one show on every venue, active or not; its warning about emptying a venue said "deactivate it", which never passed, and now says so. §11 "Show Lifespan" updated. No change to the site or the data shape. | Claude Code |
+| 2026-12 | 1.0.91 | #486: the curator's editor is a **view of its own**, no longer a drawer squeezed beside the screen it was opened from. It takes the whole screen under the header (the poster stays in view on Input), and Back, Done and Esc return to the same place. The curator's screens wrap at half-screen width, text is larger, the venue form no longer clips, and keyboard focus is visible. No change to what any action writes, to the site, or to the data shape. | Claude Code |
 
 ---
 
