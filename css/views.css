@@ -990,6 +990,19 @@ body.view--map .map-view__container {
     margin: 0 0 var(--spacing-xs);
 }
 
+/* "Tonight: 9:00 PM - 2:00 AM" (#403): the one line that answers for tonight,
+   above the week's schedule. Present only when a show runs tonight. */
+.map-venue-card__tonight {
+    font-size: var(--font-size-base);
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: var(--spacing-xs);
+}
+
+.map-venue-card__tonight-label {
+    color: var(--color-primary);
+}
+
 .map-venue-card__schedule {
     font-size: var(--font-size-sm);
     color: var(--text-secondary);

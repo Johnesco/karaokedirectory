@@ -3,7 +3,7 @@
 > **Status:** Living document — must be updated with every code change.
 > **Authority:** This is the single source of truth for application behavior. Code must match this spec; any discrepancy must be flagged and resolved.
 
-**Version:** 1.0.91
+**Version:** 1.0.92
 **Last updated:** December 2026
 **Application:** Austin Karaoke Directory
 **Live site:** https://www.karaokedirectory.com
@@ -94,6 +94,7 @@ Two dates drive the site, and every date rule uses one of them (or both, said so
 | Surfaces with no date of their own: which shows and hosts they list | Current date |
 | The map's date filter (Today / This Week) | Current date |
 | "Upcoming closures" (detail sections and map compact card) and "Closed Today" | Current date |
+| The map card's "Tonight" line (#403) | Current date |
 | Dropping spent one-time events | Current date |
 | The validator's warnings, and the generated pages (the build date) | Current date |
 
@@ -375,6 +376,8 @@ A card that appears over the map when a marker is selected. Has two states:
 When a venue has a recurring show that is **excluded on the current date** (a holiday/private-event closure — see the `exclusions` field, [Section 11](#11-venue-data-model)):
 
 - Its **marker is dimmed** (`.map-marker--excluded`, reduced opacity) but stays visible and clickable. The dimming persists through select/deselect (selection still recolors it).
+- **The floating card leads with tonight's show, when there is one** (#403, owner 2026-12-03). A venue with a show on the current date gets a "Tonight: 9:00 PM - 2:00 AM" line above its schedule, one line per show tonight, earliest first (a one-time event's name comes before its time). A venue with no show tonight, or whose show is on a night off, gets **no lead line and no "Next" line**: it shows its plain schedule, and finding another night is what the date filter is for. The line reads the current date, as the Today filter and the "Closed Today" banner do (`renderTonightLine()` in `js/utils/render.js`)
+- **Seven identical nightly lines fold into one** on this card only: when a venue has a running weekly show on each of the seven weekdays with the same times, event link and ticketed flag, the card prints "Every night: 9:00 PM - 2:00 AM" once (`renderScheduleCompact(schedule, { collapseNightly: true })`). Six matching nights and one different are left as seven lines; the detail schedule table always lists every night
 - Its **floating card shows a "Closed Today: [reason]" banner** (warning-colored), mirroring the Weekly view's closure banner. The reason is shown when present.
 
 The map isn't date-scoped, so "today" (`new Date()`) is the reference date. `MapView.getTodaysExclusion(venue)` walks the schedule and returns the first entry that matches today *and* carries an exclusion for it (via `scheduleMatchesDate` + `getScheduleExclusion`).
@@ -1945,6 +1948,7 @@ Clarity's banner stored a choice in `localStorage` under `kd_analytics_consent`.
 | 2026-12 | 1.0.89 | #380 §7 (owner, 2026-11-05): search is **per show**. `showMatchesSearch(venue, entry, query)` matches the venue's name, city, tags and "dedicated" (true of every show there) or that show's own resolved host, so a KJ search lists only that KJ's nights (Wicked Wings). The calendar filters each show in `getVenueEventsForDate()`; the A–Z list matches a venue fact or a listed show's host. A venue host every show overrides matches nothing. The map stays search-free (#217). The last part of #380 |
 | 2026-12 | 1.0.90 | #484 (owner): the curator flags **venues gone quiet** and asks, never decides. A Today card lists every active venue whose shows have all ended, the latest final show more than `PRUNE_AFTER_DAYS` ago, with nothing coming up: **Deactivate** (`active: false`, shows kept), **Keep active** (a private `keptActive` note in `notes.json`, asked again once a later show there ends) or the editor's Delete venue. To prune no longer lists such a venue's shows, because the schema needs one show on every venue, active or not; its warning about emptying a venue said "deactivate it", which never passed, and now says so. §11 "Show Lifespan" updated. No change to the site or the data shape. | Claude Code |
 | 2026-12 | 1.0.91 | #486: the curator's editor is a **view of its own**, no longer a drawer squeezed beside the screen it was opened from. It takes the whole screen under the header (the poster stays in view on Input), and Back, Done and Esc return to the same place. The curator's screens wrap at half-screen width, text is larger, the venue form no longer clips, and keyboard focus is visible. No change to what any action writes, to the site, or to the data shape. | Claude Code |
+| 2026-12 | 1.0.92 | #403 (owner, 2026-12-03): the map's floating card leads with **"Tonight: <times>"** when a show runs on the current date, and folds seven identical nightly lines into one **"Every night"** line. No show tonight (or a night off) means no lead line and no "Next" line, just the plain schedule: the date filter is how a user finds another night. Section 4 and the card-date table updated. | Claude Code |
 
 ---
 

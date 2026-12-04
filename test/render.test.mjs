@@ -13,7 +13,7 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { resolveHostFor, getVenueHosts, renderHostSection, renderScheduleTable, getScheduleContext, renderEventLink } from '../js/utils/render.js';
+import { resolveHostFor, getVenueHosts, renderHostSection, renderScheduleTable, getScheduleContext, renderEventLink, renderScheduleCompact, renderTonightLine } from '../js/utils/render.js';
 import { initFreshLens } from '../js/utils/freshness.js';
 import { hydrateVenues } from '../js/utils/hosts.js';
 
@@ -316,4 +316,58 @@ describe('renderEventLink — a ticketed show reads as tickets (#390)', () => {
     const html = renderScheduleTable({ schedule: [{ frequency: 'every', day: 'Friday', startTime: '21:00', endTime: '01:00', eventUrl: url, ticketed: true }] });
     assert.match(html, /title="Tickets"/);
   });
+});
+
+describe('the map card: Tonight line and the nightly fold (#403)', () => {
+    const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const FRIDAY = new Date(2026, 11, 4);   // Dec 4 2026, a Friday
+    const nightly = (over = {}) => DAYS.map(day => ({ frequency: 'every', day, startTime: '21:00', endTime: '02:00', ...over }));
+
+    it('leads with tonight\'s show, earliest first', () => {
+        const venue = { schedule: [
+            { frequency: 'every', day: 'Friday', startTime: '21:00', endTime: '01:00' },
+            { frequency: 'once', date: '2026-12-04', startTime: '18:00', endTime: '20:00', eventName: 'Kids <Hour>' },
+            { frequency: 'every', day: 'Saturday', startTime: '19:30', endTime: '23:00' },
+        ] };
+        const html = renderTonightLine(venue, FRIDAY);
+        assert.equal((html.match(/map-venue-card__tonight"/g) || []).length, 2);
+        assert.ok(html.indexOf('6:00 PM') < html.indexOf('9:00 PM'));
+        assert.match(html, /Kids &lt;Hour&gt;, 6:00 PM/);
+        assert.doesNotMatch(html, /7:30 PM/);
+    });
+
+    it('says nothing when no show runs tonight: no "Next", no highlight', () => {
+        const venue = { schedule: [{ frequency: 'every', day: 'Saturday', startTime: '20:00', endTime: '23:00' }] };
+        assert.equal(renderTonightLine(venue, FRIDAY), '');
+    });
+
+    it('says nothing on a night off, before a first night, or after an end', () => {
+        const fri = (over) => ({ schedule: [{ frequency: 'every', day: 'Friday', startTime: '21:00', endTime: '01:00', ...over }] });
+        assert.equal(renderTonightLine(fri({ exclusions: [{ date: '2026-12-04' }] }), FRIDAY), '');
+        assert.equal(renderTonightLine(fri({ activePeriod: { start: '2026-12-11' } }), FRIDAY), '');
+        assert.equal(renderTonightLine(fri({ activePeriod: { end: '2026-11-30' } }), FRIDAY), '');
+    });
+
+    it('folds seven identical nights into one line, only when asked', () => {
+        const folded = renderScheduleCompact(nightly(), { collapseNightly: true });
+        assert.equal((folded.match(/<div>/g) || []).length, 1);
+        assert.match(folded, /Every night: 9:00 PM/);
+        assert.equal((renderScheduleCompact(nightly()).match(/<div>/g) || []).length, 7);
+    });
+
+    it('keeps other shows beside the folded line', () => {
+        const schedule = [...nightly(), { frequency: 'first', day: 'Sunday', startTime: '14:00', endTime: '16:00' }];
+        const html = renderScheduleCompact(schedule, { collapseNightly: true });
+        assert.equal((html.match(/<div>/g) || []).length, 2);
+        assert.match(html, /First Sunday/);
+    });
+
+    it('does not fold when one night differs, or one is ending', () => {
+        const odd = nightly(); odd[3] = { ...odd[3], startTime: '20:00' };
+        assert.equal((renderScheduleCompact(odd, { collapseNightly: true }).match(/<div>/g) || []).length, 7);
+        const ending = nightly(); ending[2] = { ...ending[2], activePeriod: { end: '2099-01-01' } };
+        assert.equal((renderScheduleCompact(ending, { collapseNightly: true }).match(/<div>/g) || []).length, 7);
+        const six = nightly().slice(1);
+        assert.equal((renderScheduleCompact(six, { collapseNightly: true }).match(/<div>/g) || []).length, 6);
+    });
 });
