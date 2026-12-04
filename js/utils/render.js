@@ -4,7 +4,7 @@
  */
 
 import { escapeHtml } from './string.js';
-import { formatScheduleEntry, formatActivePeriodText, formatDateMonthDay, scheduleMatchesDate, WEEKDAYS, getVenueExclusionForDate, getUpcomingExclusions, isPastOnceEvent, activeEntries, listedEntries, startOfToday } from './date.js';
+import { formatScheduleEntry, formatActivePeriodText, formatDateMonthDay, scheduleMatchesDate, WEEKDAYS, getVenueExclusionForDate, getUpcomingExclusions, getScheduleExclusion, formatTimeRange, isPastOnceEvent, activeEntries, listedEntries, startOfToday } from './date.js';
 import { buildMapUrl, buildDirectionsUrl, createSocialLinks, formatAddress, sanitizeUrl } from './url.js';
 import { isFreshLens, renderFreshness } from './freshness.js';
 
@@ -173,18 +173,70 @@ export function renderEventLink(entry) {
 }
 
 /**
+ * The seven entries of a show that runs every night at the same times (#403),
+ * or null. All seven must be running weekly entries, one per weekday, that
+ * would print the same line: same times, same event link, same ticketed flag.
+ * @param {Array<{entry: Object, state: string}>} listed - From listedEntries
+ * @returns {Object[]|null} The seven entries, or null when they do not collapse
+ */
+function nightlyRun(listed) {
+    const weekly = listed.filter(item => item.state === 'running' && item.entry.frequency === 'every');
+    if (weekly.length !== 7) return null;
+    const first = weekly[0].entry;
+    const days = new Set(weekly.map(item => String(item.entry.day).toLowerCase()));
+    if (days.size !== 7) return null;
+    const same = weekly.every(({ entry }) =>
+        entry.startTime === first.startTime && entry.endTime === first.endTime &&
+        (entry.eventUrl || '') === (first.eventUrl || '') && !!entry.ticketed === !!first.ticketed);
+    return same ? weekly.map(item => item.entry) : null;
+}
+
+/**
  * Render a compact schedule list (div per entry, no table) for summary cards.
  * Used by MapView's marker-popup card where a table would be too heavy.
  * @param {Object[]} schedule - Array of schedule entries
+ * @param {Object} [options]
+ * @param {boolean} [options.collapseNightly=false] - Fold seven identical
+ *   nightly entries into one "Every night" line (#403, the map card only)
  * @returns {string} HTML string of <div> elements, or empty string
  */
-export function renderScheduleCompact(schedule) {
+export function renderScheduleCompact(schedule, { collapseNightly = false } = {}) {
     const listed = listedEntries(schedule);   // #380 §5, as renderScheduleTable
     if (listed.length === 0) return '';
+    const nightly = collapseNightly ? nightlyRun(listed) : null;
+    let nightlyDone = false;
     return listed.map(item => {
+        if (nightly && nightly.includes(item.entry)) {
+            if (nightlyDone) return '';
+            nightlyDone = true;
+            const time = formatTimeRange(item.entry.startTime, item.entry.endTime);
+            return `<div>Every night: ${time}${renderEventLink(item.entry)}</div>`;
+        }
         const { fullText } = formatScheduleEntry(item.entry, { showEvery: false });
         const eventLink = renderEventLink(item.entry);
         return `<div>${fullText}${eventLink}${renderListedState(item)}</div>`;
+    }).join('');
+}
+
+/**
+ * The map card's "Tonight" line (#403, owner 2026-12-03): one line per show
+ * that runs on the current date, earliest first. A venue with no show tonight,
+ * or whose show is on a night off, gets nothing: no "Next" line and no
+ * highlight, just its plain schedule. Finding what is on some other night is
+ * what the map's date filter is for.
+ * @param {Object} venue - Venue object (needs .schedule)
+ * @param {Date} [currentDate] - The viewing day, as the map's Today filter reads it
+ * @returns {string} HTML, or '' when nothing runs tonight
+ */
+export function renderTonightLine(venue, currentDate = startOfToday()) {
+    const tonight = (venue?.schedule || [])
+        .filter(entry => scheduleMatchesDate(entry, currentDate) && !getScheduleExclusion(entry, currentDate))
+        .sort((x, y) => (x.startTime || '').localeCompare(y.startTime || ''));
+    if (tonight.length === 0) return '';
+    return tonight.map(entry => {
+        const time = formatTimeRange(entry.startTime, entry.endTime);
+        const name = entry.frequency === 'once' && entry.eventName ? `${escapeHtml(entry.eventName)}, ` : '';
+        return `<div class="map-venue-card__tonight"><span class="map-venue-card__tonight-label">Tonight:</span> ${name}${time}</div>`;
     }).join('');
 }
 

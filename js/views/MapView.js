@@ -12,7 +12,7 @@ import { getVenuesWithCoordinates } from '../services/venues.js';
 import { escapeHtml } from '../utils/string.js';
 import { buildDirectionsUrl, shareVenue } from '../utils/url.js';
 import { renderTags } from '../utils/tags.js';
-import { renderScheduleCompact, renderVenueDetailSections, renderUpcomingClosures } from '../utils/render.js';
+import { renderScheduleCompact, renderTonightLine, renderVenueDetailSections, renderUpcomingClosures } from '../utils/render.js';
 import { getVenueExclusionForDate, isPastOnceEvent, getWeekRange, startOfToday } from '../utils/date.js';
 
 /**
@@ -511,7 +511,10 @@ export class MapView extends Component {
         // The map card is a forward-looking snapshot: past one-time events are
         // clutter here even though they're still part of the venue's schedule.
         const upcomingSchedule = (venue.schedule || []).filter(s => !isPastOnceEvent(s));
-        const scheduleHtml = renderScheduleCompact(upcomingSchedule);
+        // #403: seven identical nightly lines fold into one, and a show that
+        // runs tonight leads the card. No show tonight: the plain schedule.
+        const scheduleHtml = renderScheduleCompact(upcomingSchedule, { collapseNightly: true });
+        const tonightHtml = renderTonightLine(venue);
 
         // Build directions URL
         const directionsUrl = buildDirectionsUrl(venue.address, venue.name);
@@ -534,6 +537,7 @@ export class MapView extends Component {
                 ${tagsHtml}
             </div>
             ${exclusionBanner}
+            ${tonightHtml}
             <div class="map-venue-card__schedule">${scheduleHtml}</div>
             ${renderUpcomingClosures(venue)}
             <div class="map-venue-card__actions">
