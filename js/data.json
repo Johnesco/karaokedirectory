@@ -208,6 +208,9 @@
     },
     "maurice-martinez": {
       "name": "Maurice Martinez"
+    },
+    "freddy": {
+      "name": "Freddy"
     }
   },
   "companies": {
@@ -2846,16 +2849,15 @@
       },
       "schedule": [
         {
-          "frequency": "first",
-          "day": "Wednesday",
+          "frequency": "every",
+          "day": "Saturday",
           "startTime": "19:00",
-          "endTime": "21:00"
-        },
-        {
-          "frequency": "third",
-          "day": "Wednesday",
-          "startTime": "19:00",
-          "endTime": "21:00"
+          "endTime": "22:00",
+          "host": {
+            "kjId": "freddy"
+          },
+          "created": "2026-12-04",
+          "lastVerified": "2026-12-05"
         }
       ],
       "host": null,
@@ -3973,6 +3975,46 @@
       "tags": [
         "restaurant"
       ]
+    },
+    {
+      "id": "taco-margarita",
+      "name": "Taco Margarita",
+      "created": "2026-12-04",
+      "dedicated": false,
+      "address": {
+        "street": "3620 Ranch Rd 620 S #350",
+        "city": "Austin",
+        "state": "TX",
+        "zip": "78738"
+      },
+      "schedule": [
+        {
+          "frequency": "every",
+          "day": "Thursday",
+          "startTime": "18:00",
+          "endTime": "21:00",
+          "host": {
+            "kjId": "xpider-cantu"
+          },
+          "activePeriod": {
+            "start": "2026-12-10"
+          },
+          "created": "2026-12-04",
+          "lastVerified": "2026-12-10"
+        }
+      ],
+      "tags": [
+        "restaurant"
+      ],
+      "socials": {
+        "website": "https://www.tacomargarita.us/",
+        "facebook": "https://www.facebook.com/TacoMargaritaAustin/",
+        "instagram": "https://www.instagram.com/tacomargaritabeecave/"
+      },
+      "coordinates": {
+        "lat": 30.3199348,
+        "lng": -97.9563291
+      }
     }
   ]
 }
