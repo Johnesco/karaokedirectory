@@ -18,6 +18,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  holidayOn,
   getDayName,
   scheduleMatchesDate,
   hasEnded,
@@ -908,4 +909,35 @@ describe('extended section ranges — anchored on the viewed week (#380)', () =>
     assert.deepEqual(sections(viewed, new Date(2026, 11, 1)).third, ['2027-01-01', '2027-01-30']); // Dec 1 + 60
     assert.deepEqual(sections(viewed, new Date(2026, 11, 5)).third, ['2027-01-01', '2027-01-31']); // whole month
   });
+});
+
+describe('holidayOn — the major holidays, derived from the date (#491)', () => {
+    const on = (y, m, d) => holidayOn(new Date(y, m - 1, d));
+
+    it('names the fixed-date holidays', () => {
+        assert.equal(on(2026, 12, 24), 'Christmas Eve');
+        assert.equal(on(2026, 12, 25), 'Christmas Day');
+        assert.equal(on(2026, 12, 31), "New Year's Eve");
+        assert.equal(on(2027, 1, 1), "New Year's Day");
+        assert.equal(on(2027, 7, 4), 'Independence Day');
+    });
+
+    it('finds the floating ones in different years', () => {
+        assert.equal(on(2026, 11, 26), 'Thanksgiving');
+        assert.equal(on(2027, 11, 25), 'Thanksgiving');
+        assert.equal(on(2028, 11, 23), 'Thanksgiving');
+        assert.equal(on(2027, 5, 31), 'Memorial Day');
+        assert.equal(on(2026, 5, 25), 'Memorial Day');
+        assert.equal(on(2027, 9, 6), 'Labor Day');
+        assert.equal(on(2026, 9, 7), 'Labor Day');
+    });
+
+    it('is null on ordinary days and on near misses', () => {
+        assert.equal(on(2026, 12, 23), null);
+        assert.equal(on(2026, 12, 26), null);
+        assert.equal(on(2026, 11, 19), null);   // third Thursday
+        assert.equal(on(2026, 11, 27), null);   // the Friday after
+        assert.equal(on(2026, 5, 18), null);    // a Monday in May, not the last
+        assert.equal(on(2026, 9, 14), null);    // second Monday of September
+    });
 });

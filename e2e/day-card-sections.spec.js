@@ -95,7 +95,9 @@ test.describe('Day-card sections (ADR-017, #324)', () => {
     const card = page.locator('.day-card--today');
 
     const keys = await card.locator('.day-card__section').evaluateAll(els => els.map(e => e.dataset.section));
-    expect(keys).toEqual(ORDER);   // all five present, in order
+    // The real data can add a Closed or Ended section on a given day (a night
+    // off tonight did, on 2026-12-24, #491): those are not what this checks.
+    expect(keys.filter(k => ORDER.includes(k))).toEqual(ORDER);   // all present, in order
 
     for (const key of ['special', 'new', 'updated', 'featured', 'verified']) {
       await expect(card.locator(`.day-card__section--${key} .venue-card[data-venue-id="${picked[key]}"]`).first()).toBeVisible();
