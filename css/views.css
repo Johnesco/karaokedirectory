@@ -207,6 +207,17 @@
     margin: 0;
 }
 
+/* Holiday notice (#491): a major holiday's card says its hours may differ. */
+.day-card__holiday {
+    margin: 0 0 var(--spacing-sm);
+    padding: var(--spacing-sm) var(--spacing-md);
+    border: 1px solid var(--color-warning, #f59e0b);
+    border-radius: var(--border-radius);
+    background: rgba(245, 158, 11, 0.12);
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+}
+
 .day-card__venues {
     display: flex;
     flex-direction: column;

@@ -51,6 +51,27 @@ export function displayToday(now = new Date()) {
 }
 
 /**
+ * The major holiday a date falls on, or null (#491, owner 2026-12-24).
+ *
+ * Derived from the date, never stored: recurring shows are listed on a
+ * holiday like any other night unless someone entered a night off for each,
+ * so the calendar says on these days that hours may not be as posted.
+ * Reads the card date. Fixed dates, plus the three that float.
+ *
+ * @param {Date} date - The date to check
+ * @returns {string|null} The holiday's name, or null
+ */
+export function holidayOn(date) {
+    const month = date.getMonth() + 1, day = date.getDate(), weekday = date.getDay();
+    const fixed = { '1-1': "New Year's Day", '7-4': 'Independence Day', '12-24': 'Christmas Eve', '12-25': 'Christmas Day', '12-31': "New Year's Eve" };
+    if (fixed[month + '-' + day]) return fixed[month + '-' + day];
+    if (month === 5 && weekday === 1 && day > 24) return 'Memorial Day';            // last Monday of May
+    if (month === 9 && weekday === 1 && day <= 7) return 'Labor Day';               // first Monday of September
+    if (month === 11 && weekday === 4 && day >= 22 && day <= 28) return 'Thanksgiving';   // fourth Thursday of November
+    return null;
+}
+
+/**
  * Whether a date is the calendar's Today: the night under way (displayToday).
  * @param {Date} date - Date to check
  * @param {Date} [now] - The moment to read (defaults to now)

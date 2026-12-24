@@ -3,7 +3,7 @@
 > **Status:** Living document — must be updated with every code change.
 > **Authority:** This is the single source of truth for application behavior. Code must match this spec; any discrepancy must be flagged and resolved.
 
-**Version:** 1.0.92
+**Version:** 1.0.93
 **Last updated:** December 2026
 **Application:** Austin Karaoke Directory
 **Live site:** https://www.karaokedirectory.com
@@ -85,6 +85,7 @@ Two dates drive the site, and every date rule uses one of them (or both, said so
 | Whether a show runs that night; whether the venue is active then | Card date |
 | A night off on the card ("Closed tonight", the Closed section) | Card date |
 | The Announced marker (ADR-015) | Card date |
+| The holiday notice (#491) | Card date |
 | Featured placement window | Card date |
 | The "Also …" line on a recurring show's card | Card date |
 | Ended on a night after the show's `end` (the grace nights) | Card date |
@@ -116,6 +117,14 @@ When expanded, shows:
 - **Venue card layout:** single column on mobile (≤768px); at 769px+ cards flow into a responsive grid (`repeat(auto-fill, minmax(320px, 1fr))` — 2 columns at ~1024px, up to 4 on large screens), with a `--spacing-md` column gap and a `--spacing-sm` row gap. Cards in the same grid row stretch to equal height. The same grid applies to letter cards in the Alphabetical view.
 - **Full-bleed on mobile:** on `page--edge-to-edge` at ≤768px the day card's body carries no inline padding, so venue cards run to both screen edges and the venue card's own padding is the page's single text inset (§19 "Density and alignment"). Day cards are direct children of `.weekly-view__grid` — the `.weekly-view__day` wrapper that used to hold each one had no styling and was removed (#224).
 - **Closures:** a card whose date is excluded (§11 Schedule Exclusions) keeps its place but is dimmed with a strikethrough name and a bright "Closed" banner (`.venue-card--excluded`), so the venue is still findable rather than silently dropped.
+
+### Holiday Notice (#491)
+
+On a major holiday the day card carries a notice above its shows: "**<Holiday>:** hours and openings may not be as posted. Contact the venue before you go." Recurring shows are listed on a holiday as on any other night unless a night off was entered for each, so the card says so.
+
+- The holidays are **derived from the card date, not stored** (`holidayOn()` in `js/utils/date.js`): New Year's Day, Memorial Day (last Monday of May), Independence Day, Labor Day (first Monday of September), Thanksgiving (fourth Thursday of November), Christmas Eve, Christmas Day and New Year's Eve
+- It appears on that date's card wherever the card is rendered: the week and the extended sections
+- A card with no shows has no notice. Nights off already entered still read "Closed tonight" on their own cards; the notice is in addition
 
 ### Sections (ADR-017, #324)
 
@@ -1949,6 +1958,7 @@ Clarity's banner stored a choice in `localStorage` under `kd_analytics_consent`.
 | 2026-12 | 1.0.90 | #484 (owner): the curator flags **venues gone quiet** and asks, never decides. A Today card lists every active venue whose shows have all ended, the latest final show more than `PRUNE_AFTER_DAYS` ago, with nothing coming up: **Deactivate** (`active: false`, shows kept), **Keep active** (a private `keptActive` note in `notes.json`, asked again once a later show there ends) or the editor's Delete venue. To prune no longer lists such a venue's shows, because the schema needs one show on every venue, active or not; its warning about emptying a venue said "deactivate it", which never passed, and now says so. §11 "Show Lifespan" updated. No change to the site or the data shape. | Claude Code |
 | 2026-12 | 1.0.91 | #486: the curator's editor is a **view of its own**, no longer a drawer squeezed beside the screen it was opened from. It takes the whole screen under the header (the poster stays in view on Input), and Back, Done and Esc return to the same place. The curator's screens wrap at half-screen width, text is larger, the venue form no longer clips, and keyboard focus is visible. No change to what any action writes, to the site, or to the data shape. | Claude Code |
 | 2026-12 | 1.0.92 | #403 (owner, 2026-12-03): the map's floating card leads with **"Tonight: <times>"** when a show runs on the current date, and folds seven identical nightly lines into one **"Every night"** line. No show tonight (or a night off) means no lead line and no "Next" line, just the plain schedule: the date filter is how a user finds another night. Section 4 and the card-date table updated. | Claude Code |
+| 2026-12 | 1.0.93 | #491 (owner, 2026-12-24): a major holiday's day card carries a notice that hours and openings may not be as posted, and to contact the venue. Eight holidays, derived from the card date (`holidayOn()`), not stored. Section 2 gains "Holiday Notice". | Claude Code |
 
 ---
 

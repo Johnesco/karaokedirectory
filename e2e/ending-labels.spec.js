@@ -34,7 +34,12 @@ function localISO(d) {
 }
 
 const weekday = (offset) => WEEKDAYS[dayOffset(offset).getDay()];
-const FINAL = dayOffset(9).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+// The site adds the year when the date is not in the current one, so a run in
+// the last days of December reads "Jan 2, 2027" (found on 2026-12-24, #491).
+const FINAL = dayOffset(9).toLocaleDateString('en-US', {
+  month: 'short', day: 'numeric',
+  ...(dayOffset(9).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+});
 
 async function serveWithEndingVenue(page) {
   await page.route('**/js/data.json', async (route) => {

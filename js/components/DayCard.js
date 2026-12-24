@@ -14,7 +14,7 @@
 
 import { Component } from './Component.js';
 import { renderVenueCard } from './VenueCard.js';
-import { formatDateShort, isToday, isPastDay as isPast, getDayDisplayName, getDayName, getScheduleExclusion, isEndedOn } from '../utils/date.js';
+import { formatDateShort, isToday, isPastDay as isPast, getDayDisplayName, getDayName, getScheduleExclusion, isEndedOn, holidayOn } from '../utils/date.js';
 import { getVenueEventsForDate } from '../services/venues.js';
 import { renderDisclosureButton } from '../utils/disclosure.js';
 import { getState } from '../core/state.js';
@@ -86,6 +86,13 @@ export class DayCard extends Component {
             })
             : '';
 
+        // A major holiday (#491): shows are listed as on any other night, so say
+        // that tonight they may not run as posted. Only on a card with shows.
+        const holiday = holidayOn(date);
+        const holidayNotice = holiday && events.length > 0
+            ? `<p class="day-card__holiday" role="note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <strong>${holiday}:</strong> hours and openings may not be as posted. Contact the venue before you go.</p>`
+            : '';
+
         return `
             <article class="panel day-card day-card--${dayOfWeek} ${todayClass} ${pastClass} ${emptyClass}">
                 <header class="panel__header panel__header--sticky day-card__header">
@@ -99,6 +106,7 @@ export class DayCard extends Component {
                 </header>
 
                 <div class="panel__body day-card__content" id="${contentId}">
+                    ${holidayNotice}
                     ${events.length > 0
                         ? this.renderEvents(events, date)
                         : '<p class="day-card__empty">No karaoke scheduled</p>'
